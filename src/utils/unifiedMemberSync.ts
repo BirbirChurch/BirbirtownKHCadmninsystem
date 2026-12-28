@@ -896,7 +896,7 @@ export function syncAllSectorsToChurchDatabase(
         photoStorageKey: dm.photoStorageKey,
         photoName: dm.photoName,
         photoUpdatedAt: dm.photoUpdatedAt,
-        allowAutoCreate: unitId !== 'children_ministry'
+        allowAutoCreate: unitId !== 'children_ministry' && unitId !== 'evangelism'
       });
       if (mId === null) return;
       matchedLinksCount += 1;
@@ -1164,7 +1164,7 @@ export function syncAllSectorsToChurchDatabase(
         gender: pr.gender,
         age: pr.age,
         evangelismStatus: evStatus,
-        allowAutoCreate: true
+        allowAutoCreate: false
       });
       if (mId === null) return;
       matchedLinksCount += 1;

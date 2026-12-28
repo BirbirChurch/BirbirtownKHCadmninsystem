@@ -16,7 +16,8 @@ import {
   Target,
   ArrowUpRight,
   MousePointerClick,
-  Sparkles
+  Sparkles,
+  Fingerprint
 } from 'lucide-react';
 import { OrgUnitId, Role } from '../types';
 import { useLanguage } from '../context/LanguageContext';
@@ -44,6 +45,7 @@ interface HeaderProps {
   onNotificationClick?: (item: AppNotificationItem) => void;
   onMarkAllNotificationsRead?: () => void;
   onOpenAiSearch?: () => void;
+  onOpenFingerprintModal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -61,7 +63,8 @@ export const Header: React.FC<HeaderProps> = ({
   seenNotificationIds = new Set(),
   onNotificationClick,
   onMarkAllNotificationsRead,
-  onOpenAiSearch
+  onOpenAiSearch,
+  onOpenFingerprintModal
 }) => {
   const { lang, setLang, t, unitName, chapelLabel } = useLanguage();
   const { enabled: hoverReaderEnabled, toggleEnabled: toggleHoverReader } = useHoverInfoReader();
@@ -283,6 +286,22 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
 
             <PWAInstallButton variant="header" />
+
+            {currentUserRole && onOpenFingerprintModal && (
+              <button
+                type="button"
+                onClick={onOpenFingerprintModal}
+                data-hover-info={t(
+                  'ወደዚህ ገጽ በጣት አሻራዎ በአማራጭ ለመግባት ይመዝግቡ ወይም ያስተዳድሩ።',
+                  'Register or manage optional fingerprint sign-in for this page on this device.'
+                )}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-200 border border-emerald-400/40 text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                title={t('የጣት አሻራ መግቢያ', 'Fingerprint Sign-In')}
+              >
+                <Fingerprint className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('የጣት አሻራ', 'Fingerprint')}</span>
+              </button>
+            )}
 
             {/* AI Smart Finder (Full System for Admin, Strictly Scoped for Other Roles) */}
             {currentUserRole && onOpenAiSearch && (

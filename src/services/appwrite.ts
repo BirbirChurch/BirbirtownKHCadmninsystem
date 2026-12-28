@@ -744,7 +744,63 @@ const writeAppDataToFirestore = async (payload: any): Promise<void> => {
   nextHashes.forEach((v, k) => lastSyncedSliceHashes.set(k, v));
 };
 
-const readAppDataFromManifest = async (docData: Record<string, any> | undefined): Promise<any | null> => {
+const FIRESTORE_REST_BASE = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+  FIREBASE_PROJECT_ID
+)}/databases/(default)/documents`;
+
+const fromRestFirestoreValue = (v: any): any => {
+  if (!v || typeof v !== 'object') return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('nullValue' in v) return null;
+  if ('mapValue' in v) {
+    const out: Record<string, any> = {};
+    const fields = v.mapValue?.fields || {};
+    Object.keys(fields).forEach((k) => {
+      out[k] = fromRestFirestoreValue(fields[k]);
+    });
+    return out;
+  }
+  if ('arrayValue' in v) {
+    return Array.isArray(v.arrayValue?.values)
+      ? v.arrayValue.values.map(fromRestFirestoreValue)
+      : [];
+  }
+  return null;
+};
+
+const fetchFirestoreDocRest = async (
+  collection: string,
+  docId: string,
+  timeoutMs = 12_000
+): Promise<Record<string, any> | null> => {
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const res = await fetch(
+      `${FIRESTORE_REST_BASE}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`,
+      { method: 'GET', cache: 'no-store', signal: controller?.signal }
+    );
+    if (timer) clearTimeout(timer);
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json?.fields || typeof json.fields !== 'object') return null;
+    const out: Record<string, any> = {};
+    Object.keys(json.fields).forEach((k) => {
+      out[k] = fromRestFirestoreValue(json.fields[k]);
+    });
+    return out;
+  } catch {
+    return null;
+  }
+};
+
+const readAppDataFromManifest = async (
+  docData: Record<string, any> | undefined,
+  preferRest = false
+): Promise<any | null> => {
   if (!docData || typeof docData !== 'object') return null;
 
   if (docData.mode === 'direct' || (typeof docData.payload === 'string' && !docData.chunkCount)) {
@@ -771,23 +827,33 @@ const readAppDataFromManifest = async (docData: Record<string, any> | undefined)
     const BATCH_SIZE = 10;
     for (let i = 0; i < chunkCount; i += BATCH_SIZE) {
       const len = Math.min(BATCH_SIZE, chunkCount - i);
-      const snaps = await Promise.all(
+      const chunkTexts = await Promise.all(
         Array.from({ length: len }, async (_, offset) => {
           const chunkId = `${DB_KEY}_g_${i + offset}`;
-          try {
-            return await getDoc(doc(db, APP_DATA_CHUNKS_COLLECTION, chunkId));
-          } catch (err) {
-            handleFirestoreError(err, OperationType.GET, `${APP_DATA_CHUNKS_COLLECTION}/${chunkId}`);
+          if (preferRest) {
+            const restDoc = await fetchFirestoreDocRest(APP_DATA_CHUNKS_COLLECTION, chunkId);
+            if (restDoc && typeof restDoc.data === 'string') return restDoc.data;
           }
+          try {
+            const snap = await getDoc(doc(db, APP_DATA_CHUNKS_COLLECTION, chunkId));
+            if (snap.exists()) {
+              const d = snap.data();
+              if (typeof d?.data === 'string') return d.data;
+            }
+          } catch {
+            // Fall back to HTTPS REST API if the Firestore SDK channel is stalled/offline
+          }
+          if (!preferRest) {
+            const restDoc = await fetchFirestoreDocRest(APP_DATA_CHUNKS_COLLECTION, chunkId);
+            if (restDoc && typeof restDoc.data === 'string') {
+              return restDoc.data;
+            }
+          }
+          return '';
         })
       );
-      snaps.forEach((snap, offset) => {
-        if (snap.exists()) {
-          const d = snap.data();
-          if (typeof d?.data === 'string') {
-            partStrings[i + offset] = d.data;
-          }
-        }
+      chunkTexts.forEach((txt, offset) => {
+        partStrings[i + offset] = txt;
       });
     }
 
@@ -1104,6 +1170,34 @@ const startFirestoreSubscription = (
         onData(sanitizedIdb);
       }
     }
+
+    // Non-blocking HTTPS REST initial hydration so live data appears fast even if Firestore SDK WebChannel/LongPolling stalls
+    void (async () => {
+      try {
+        const restManifest = await fetchFirestoreDocRest(APP_DATA_COLLECTION, DB_KEY, 8_000);
+        if (disposed || !restManifest || initialRemoteHydrationCompleted) return;
+        const restStamp = `${String(restManifest.updatedAt || '')}|${String(restManifest.syncTs || '')}|${String(restManifest.chunkCount || 0)}`;
+        if (restStamp && restStamp === lastSeenStamp) {
+          initialRemoteHydrationCompleted = true;
+          markConnectedStatus();
+          return;
+        }
+        if (restManifest.clientId === CLIENT_SESSION_ID) {
+          initialRemoteHydrationCompleted = true;
+          lastSeenStamp = restStamp;
+          markConnectedStatus();
+          return;
+        }
+        const restFull = await readAppDataFromManifest(restManifest, true);
+        if (disposed || !restFull || initialRemoteHydrationCompleted) return;
+        initialLoadHandled = true;
+        initialRemoteHydrationCompleted = true;
+        lastSeenStamp = restStamp;
+        handleRemoteData(restFull, Number(restManifest.syncTs || 0));
+      } catch {
+        // Ignore; onSnapshot remains active below
+      }
+    })();
 
     const mainDocRef = doc(db, APP_DATA_COLLECTION, DB_KEY);
     unsubscribeSnapshot = onSnapshot(

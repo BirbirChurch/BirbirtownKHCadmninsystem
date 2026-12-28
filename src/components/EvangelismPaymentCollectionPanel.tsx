@@ -54,6 +54,7 @@ import {
 import { EvangelismOverdueAlertModal } from './EvangelismOverdueAlertModal';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { ExportPhotoButton } from './ExportPhotoButton';
+import { reconcileEvangelismPaymentsWithMasterDB } from '../utils/chapelEvangelismPartnerExport';
 import { EVANGELISM_STATUS_LABELS } from './EvangelismParticipationStatsPanel';
 
 export const EVANGELISM_FISCAL_MONTHS = EVANGELISM_FISCAL_MONTH_LIST;
@@ -700,7 +701,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
   // Filters, blank-mode, pagination & export state
   const [chapelFilter, setChapelFilter] = useState<string>('all');
   const [genderFilter, setGenderFilter] = useState<'all' | 'ወ' | 'ሴ'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'empty'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'empty' | 'pending'>('all');
   const [blankMode, setBlankMode] = useState<PaymentExportBlankMode>('none');
   const [blankRowDrafts, setBlankRowDrafts] = useState<Record<number, BlankRowDraft>>({});
   const [pageSize, setPageSize] = useState<number | 'all'>(50);
@@ -1269,15 +1270,47 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
     showToast(t('✓ የክፍያ ውሂቡ ተጽድቷል።', '✓ Payment values cleared for this member.'));
   };
 
+  const handleReconcileWithMasterDB = () => {
+    const res = reconcileEvangelismPaymentsWithMasterDB({
+      year: currentYear,
+      records,
+      churchMembers
+    });
+    if (res.changed) {
+      onSaveRecords(res.nextRecords);
+      showToast(
+        t(
+          `✓ በተመሳሳይ ፊደል (ሐ/ሀ ወዘተ.) ${res.newlyLinkedCount} አባላት ከቋት ተገናኝተው ቻፕላቸው ተለይቷል${res.stillPendingCount > 0 ? ` · ${res.stillPendingCount} እስኪገናኙ በመጠባበቅ ላይ ናቸው` : ''}።`,
+          `✓ Linked ${res.newlyLinkedCount} record(s) to Church Master DB (${res.stillPendingCount} still pending).`
+        )
+      );
+    } else {
+      showToast(
+        t(
+          res.stillPendingCount > 0
+            ? `✓ ሁሉም ሊገናኙ የሚችሉ ተገናኝተዋል፤ ${res.stillPendingCount} አባላት በቋት ውስጥ እስኪመዘገቡ በመጠባበቅ ላይ ናቸው።`
+            : '✓ ሁሉም የወንጌል አባላት ከቤተክርስቲያን መረጃ ቋት ጋር ተገናኝተው ቻፕላቸው ተለይቷል።',
+          res.stillPendingCount > 0
+            ? `All possible matches linked; ${res.stillPendingCount} record(s) still pending in Master DB.`
+            : 'All Gospel Ministry records are linked to the Church Master DB.'
+        )
+      );
+    }
+  };
+
   // Counts for status filter pills
   const statusCounts = useMemo(() => {
     let active = 0;
     let empty = 0;
+    let pending = 0;
     unifiedRows.forEach((r) => {
       if (r.pledgedAmount > 0 || r.totalPaid > 0) active += 1;
       else empty += 1;
+      if (r.savedRecordId !== undefined && (!r.chapel || r.linkedMemberId === undefined)) {
+        pending += 1;
+      }
     });
-    return { all: unifiedRows.length, active, empty };
+    return { all: unifiedRows.length, active, empty, pending };
   }, [unifiedRows]);
 
   // Filtered table rows across all church members
@@ -1290,6 +1323,12 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
         if (chapelFilter !== 'all' && entry.resolvedChapel !== chapelFilter) return false;
         if (statusFilter === 'active' && row.pledgedAmount <= 0 && row.totalPaid <= 0) return false;
         if (statusFilter === 'empty' && (row.pledgedAmount > 0 || row.totalPaid > 0)) return false;
+        if (
+          statusFilter === 'pending' &&
+          !(row.savedRecordId !== undefined && (!row.chapel || row.linkedMemberId === undefined))
+        ) {
+          return false;
+        }
         if (trimmedQ && !matchesIndexedEntry(trimmedQ, entry.search)) return false;
         return true;
       })
@@ -2296,6 +2335,35 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
                 }`}
               >
                 {t(`ገና ያልተሞሉ (${statusCounts.empty})`, `Unfilled (${statusCounts.empty})`)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBlankMode('none');
+                  setStatusFilter('pending');
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+                  blankMode === 'none' && statusFilter === 'pending'
+                    ? 'bg-rose-700 text-white'
+                    : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
+                }`}
+              >
+                {t(
+                  `በመጠባበቅ ላይ — ቋት ያልተገኙ (${statusCounts.pending})`,
+                  `Pending Match (${statusCounts.pending})`
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleReconcileWithMasterDB}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer bg-blue-800 hover:bg-blue-700 text-white transition-colors"
+                title={t(
+                  'ተመሳሳይ የአማርኛ ፊደላትን (ሐ/ሀ፣ ሠ/ሰ፣ ዐ/አ፣ ፀ/ጸ) ታሳቢ በማድረግ ከቤተክርስቲያን መረጃ ቋት ጋር አገናኝ',
+                  'Match pending records against Church Master DB using Amharic homophones'
+                )}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{t('ከቋት አገናኝ (ሐ↔ሀ)', 'Reconcile with DB')}</span>
               </button>
               <button
                 type="button"

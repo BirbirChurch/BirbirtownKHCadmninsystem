@@ -29,11 +29,17 @@ import { generateUniqueId } from '../utils/idGenerator';
 import {
   REMARK_PAYING,
   REMARK_PLEDGED_ONLY,
+  NonIncludedMemberRow,
+  OverAgeStatusFilter,
   buildPartnerFormTitle,
+  compareByAmharicName,
+  compareByFamilyOrder,
+  computeNonIncludedOverAgeByChapel,
   exportPartnerRegistryToExcel,
   exportPartnerRegistryToWord,
   syncPayingEvangelismToPartnerRecords
 } from '../utils/chapelEvangelismPartnerExport';
+import { NonIncludedOver20PartnersPanel } from './NonIncludedOver20PartnersPanel';
 import { ExportPhotoButton } from './ExportPhotoButton';
 
 interface ChapelEvangelismPartnerRegistryPanelProps {
@@ -644,6 +650,11 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
   const [extraBlankRows, setExtraBlankRows] = useState<number>(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [pageSize, setPageSize] = useState<number | 'all'>(100);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [viewMode, setViewMode] = useState<'included' | 'non_included_over20'>('included');
+  const [over20Filter, setOver20Filter] = useState<OverAgeStatusFilter>('all');
+  const [inclusiveAge, setInclusiveAge] = useState<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setFeedback(msg);
@@ -711,11 +722,24 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
     });
   }, [effectiveRecords, currentYear, strictLockedChapel]);
 
+  const memberCodeLookup = useMemo(() => {
+    const byId = new Map<number, { memberCode?: string; familyCode?: string }>();
+    const byNorm = new Map<string, { memberCode?: string; familyCode?: string }>();
+    for (let i = 0; i < churchMembers.length; i++) {
+      const m = churchMembers[i];
+      const info = { memberCode: m.memberCode, familyCode: m.familyCode };
+      if (!byId.has(m.id)) byId.set(m.id, info);
+      const n = normalizeAmharicSearchText(m.name);
+      if (n && !byNorm.has(n)) byNorm.set(n, info);
+    }
+    return { byId, byNorm };
+  }, [churchMembers]);
+
   const filteredRecords = useMemo(() => {
     const q = normalizeAmharicSearchText(searchQuery);
     const officialChapelFilter =
       !strictLockedChapel && chapelFilter !== 'all' ? mapToOfficialChapel(chapelFilter) : '';
-    return scopedYearRecords.filter((r) => {
+    const filtered = scopedYearRecords.filter((r) => {
       if (officialChapelFilter) {
         const recChapel = r.chapel ? mapToOfficialChapel(r.chapel) : '';
         if (recChapel !== officialChapelFilter) return false;
@@ -729,7 +753,32 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
       );
       return joined.includes(q);
     });
-  }, [scopedYearRecords, strictLockedChapel, chapelFilter, typeFilter, remarkFilter, searchQuery]);
+
+    if (strictLockedChapel) {
+      return [...filtered].sort((a, b) => {
+        const infoA =
+          (a.linkedMemberId !== undefined ? memberCodeLookup.byId.get(a.linkedMemberId) : undefined) ||
+          memberCodeLookup.byNorm.get(normalizeAmharicSearchText(a.memberName));
+        const infoB =
+          (b.linkedMemberId !== undefined ? memberCodeLookup.byId.get(b.linkedMemberId) : undefined) ||
+          memberCodeLookup.byNorm.get(normalizeAmharicSearchText(b.memberName));
+        return compareByFamilyOrder(
+          {
+            memberCode: a.memberCode || infoA?.memberCode,
+            familyCode: infoA?.familyCode,
+            memberName: a.memberName
+          },
+          {
+            memberCode: b.memberCode || infoB?.memberCode,
+            familyCode: infoB?.familyCode,
+            memberName: b.memberName
+          }
+        );
+      });
+    }
+
+    return [...filtered].sort(compareByAmharicName);
+  }, [scopedYearRecords, strictLockedChapel, chapelFilter, typeFilter, remarkFilter, searchQuery, memberCodeLookup]);
 
   const stats = useMemo(() => {
     let newCount = 0;
@@ -749,10 +798,31 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
     };
   }, [scopedYearRecords]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, typeFilter, chapelFilter, remarkFilter, pageSize, strictLockedChapel]);
+
+  const totalPages = useMemo(() => {
+    if (pageSize === 'all' || filteredRecords.length === 0) return 1;
+    return Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  }, [filteredRecords.length, pageSize]);
+
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  const visibleRecords = useMemo(() => {
+    if (pageSize === 'all') return { list: filteredRecords, startIndex: 0 };
+    const start = (safeCurrentPage - 1) * pageSize;
+    return {
+      list: filteredRecords.slice(start, start + pageSize),
+      startIndex: start
+    };
+  }, [filteredRecords, pageSize, safeCurrentPage]);
+
   const blankRowsCount = useMemo(() => {
+    if (safeCurrentPage < totalPages) return 0;
     const minNeeded = Math.max(5, MIN_VISIBLE_ROWS - filteredRecords.length);
     return minNeeded + extraBlankRows;
-  }, [filteredRecords.length, extraBlankRows]);
+  }, [filteredRecords.length, extraBlankRows, safeCurrentPage, totalPages]);
 
   const recordsRef = useRef(effectiveRecords);
   recordsRef.current = effectiveRecords;
@@ -806,19 +876,61 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
       onSaveRecords(res.nextRecords);
       showToast(
         t(
-          `✓ ከወንጌል አገልግሎት ${res.addedCount} አዳዲስ ተጨምረዋል (${res.updatedCount} ተዘምነዋል)።`,
-          `Synced ${res.addedCount} new & updated ${res.updatedCount} record(s) from Gospel Ministry.`
+          `✓ ቻፕላቸው የታወቀ ${res.addedCount} አዳዲስ ወደየቻፕላቸው ተልከዋል (${res.updatedCount} ተዘምነዋል)${res.pendingUnmatchedCount > 0 ? ` · ${res.pendingUnmatchedCount} ቋት ላይ እስኪገናኙ በመጠባበቅ ላይ ናቸው` : ''}።`,
+          `Dispatched ${res.addedCount} new & updated ${res.updatedCount} known-chapel record(s)${res.pendingUnmatchedCount > 0 ? ` · ${res.pendingUnmatchedCount} pending match` : ''}.`
         )
       );
     } else {
       showToast(
         t(
-          '✓ ሁሉም እየከፈሉ ያሉና ቃል የገቡ የወንጌል አባላት ቀድሞውኑ በቅጹ ውስጥ ገብተዋል።',
-          'All paying/pledged Gospel Ministry members are already listed in this form.'
+          `✓ ሁሉም ቻፕላቸው የታወቀ አባላት ቀድሞውኑ ወደየቻፕላቸው ተልከዋል${res.pendingUnmatchedCount > 0 ? ` (${res.pendingUnmatchedCount} ቋት ላይ እስኪገናኙ በመጠባበቅ ላይ)` : ''}።`,
+          `All known-chapel members are already synced${res.pendingUnmatchedCount > 0 ? ` (${res.pendingUnmatchedCount} pending match)` : ''}.`
         )
       );
     }
   }, [currentYear, evangPaymentRecords, churchMembers, evangMembers, onSaveRecords, showToast, t]);
+
+  const nonIncludedSummary = useMemo(
+    () =>
+      computeNonIncludedOverAgeByChapel({
+        year: currentYear,
+        churchMembers,
+        partnerRecords: effectiveRecords,
+        chapelList,
+        lockedChapel,
+        ageCutoff: 20,
+        inclusiveAge
+      }),
+    [currentYear, churchMembers, effectiveRecords, chapelList, lockedChapel, inclusiveAge]
+  );
+
+  const handleAddNonIncludedToForm = useCallback(
+    (m: NonIncludedMemberRow) => {
+      const norm = normalizeAmharicSearchText(m.memberName);
+      if (norm) dismissedKeysRef.current.delete(norm);
+      const nextRec: ChapelEvangelismPartnerRecord = {
+        id: generateUniqueId(),
+        year: String(currentYear),
+        linkedMemberId: m.memberId,
+        memberCode: m.memberCode,
+        memberName: m.memberName,
+        pledgedAmount: '',
+        chapel: m.chapel,
+        phone: m.phone || '',
+        memberType: 'new',
+        remarks: REMARK_PLEDGED_ONLY,
+        updatedAt: new Date().toISOString()
+      };
+      onSaveRecords([...recordsRef.current, nextRec]);
+      showToast(
+        t(
+          `✓ "${m.memberName}" ወደ ${chapelLabel(m.chapel)} የ2019 ቅጽ ተጨምሯል።`,
+          `✓ Added "${m.memberName}" to ${chapelLabel(m.chapel)} 2019 form.`
+        )
+      );
+    },
+    [currentYear, onSaveRecords, showToast, t, chapelLabel]
+  );
 
   const formTitle = buildPartnerFormTitle(
     currentYear,
@@ -827,6 +939,79 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
 
   return (
     <div className="space-y-4">
+      {/* Mode Switcher: 2019 Form vs Combined Included+Excluded (>20) vs Not Included (>20) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl p-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setViewMode('included')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+              viewMode === 'included'
+                ? 'bg-[#1e3a8a] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            {t(
+              `በቅጹ የተካተቱ (${stats.total})`,
+              `Included in Form (${stats.total})`
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOver20Filter('all');
+              setViewMode('non_included_over20');
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+              viewMode === 'non_included_over20' && over20Filter !== 'excluded'
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100'
+            }`}
+          >
+            {t(
+              `${inclusiveAge ? '20 ዓመትና በላይ' : 'ከ20 ዓመት በላይ'} የተካተቱና ያልተካተቱ (${nonIncludedSummary.totalEligible})`,
+              `${inclusiveAge ? 'Age 20+' : 'Over 20'} Combined (${nonIncludedSummary.totalEligible})`
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOver20Filter('excluded');
+              setViewMode('non_included_over20');
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+              viewMode === 'non_included_over20' && over20Filter === 'excluded'
+                ? 'bg-rose-700 text-white shadow-xs'
+                : 'bg-rose-50 text-rose-900 border border-rose-200 hover:bg-rose-100'
+            }`}
+          >
+            {t(
+              `${inclusiveAge ? '20 ዓመትና በላይ' : 'ከ20 ዓመት በላይ'} ያልተካተቱ (${nonIncludedSummary.totalExcluded})`,
+              `${inclusiveAge ? 'Age 20+' : 'Over 20'} Not Included (${nonIncludedSummary.totalExcluded})`
+            )}
+          </button>
+        </div>
+        {feedback && viewMode === 'non_included_over20' && (
+          <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-extrabold flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>{feedback}</span>
+          </div>
+        )}
+      </div>
+
+      {viewMode === 'non_included_over20' ? (
+        <NonIncludedOver20PartnersPanel
+          currentYear={currentYear}
+          lockedChapel={lockedChapel}
+          summary={nonIncludedSummary}
+          inclusiveAge={inclusiveAge}
+          onToggleInclusiveAge={setInclusiveAge}
+          onAddMemberToPartnerForm={handleAddNonIncludedToForm}
+          statusFilter={over20Filter}
+          onChangeStatusFilter={setOver20Filter}
+        />
+      ) : (
+        <>
       {/* Controls & KPI Strip */}
       <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -936,6 +1121,17 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
             <span className="px-3 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 tabular-nums">
               {t('ቃል የተገባ ድምር፦', 'Pledged Sum:')} {stats.totalPledge.toLocaleString()} {t('ብር', 'ETB')}
             </span>
+            {!lockedChapel && autoSyncResult.pendingUnmatchedCount > 0 && (
+              <span
+                className="px-3 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 tabular-nums"
+                title={t(
+                  'እነዚህ አባላት ቋት ላይ እስኪገናኙ ድረስ ወደ ማንኛውም ቻፕል ሳይላኩ በመጠባበቅ ላይ ናቸው።',
+                  'Pending match in Church Master DB before dispatch to any chapel.'
+                )}
+              >
+                {t('በመጠባበቅ ላይ (ያልተገናኙ)፦', 'Pending Match:')} {autoSyncResult.pendingUnmatchedCount}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1036,10 +1232,10 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
               </tr>
             </thead>
             <tbody>
-              {filteredRecords.map((rec, idx) => (
+              {visibleRecords.list.map((rec, idx) => (
                 <SavedPartnerRow
                   key={rec.id}
-                  index={idx}
+                  index={visibleRecords.startIndex + idx}
                   record={rec}
                   chapelList={chapelList}
                   lockedChapel={lockedChapel}
@@ -1067,7 +1263,45 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
         </div>
 
         <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>{buildPartnerFormTitle(currentYear, null)}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{buildPartnerFormTitle(currentYear, null)}</span>
+            {filteredRecords.length > 100 && (
+              <div className="inline-flex items-center gap-1.5 print:hidden ml-2">
+                <select
+                  value={String(pageSize)}
+                  onChange={(e) => setPageSize(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                  className="px-2 py-0.5 border border-slate-200 rounded bg-white text-slate-700 font-bold"
+                >
+                  <option value="100">100 / ገጽ</option>
+                  <option value="200">200 / ገጽ</option>
+                  <option value="all">{t('ሁሉንም አሳይ', 'Show All')}</option>
+                </select>
+                {pageSize !== 'all' && totalPages > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      ‹
+                    </button>
+                    <span className="font-bold text-slate-700 tabular-nums">
+                      {safeCurrentPage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      ›
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
           <div className="flex items-center gap-2 print:hidden">
             <button
               type="button"
@@ -1092,6 +1326,8 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
         <option value={REMARK_PAYING} />
         <option value={REMARK_PLEDGED_ONLY} />
       </datalist>
+        </>
+      )}
     </div>
   );
 };

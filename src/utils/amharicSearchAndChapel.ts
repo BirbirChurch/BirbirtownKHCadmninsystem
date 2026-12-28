@@ -3,7 +3,7 @@ import { transliterateAmharicToEnglish } from './amharicTransliterator';
 
 /**
  * Comprehensive Amharic text & homophone normalization for accurate search and matching.
- * Normalizes ሀ/ሐ/ኀ, ሰ/ሠ, አ/ዐ, ጸ/ፀ across all 7 orders + punctuation/spaces.
+ * Normalizes ሀ/ሐ/ኀ/ኸ, ሰ/ሠ, አ/ዐ, ጸ/ፀ, ቀ/ቐ across all 7 orders + labiovelars + punctuation/spaces.
  */
 export const normalizeAmharicSearchText = (text: string | number | undefined | null): string => {
   if (text === undefined || text === null) return '';
@@ -12,12 +12,13 @@ export const normalizeAmharicSearchText = (text: string | number | undefined | n
     .toLowerCase()
     .replace(/[.,/#!$%^&*;:{}=\-_`~()[\]"'’`\u1360-\u137C]/g, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/[ሀሃሐሓኀኃ]/g, 'ሀ')
-    .replace(/[ሑኁ]/g, 'ሁ')
-    .replace(/[ሒኂ]/g, 'ሂ')
-    .replace(/[ሔኄ]/g, 'ሄ')
-    .replace(/[ሕኅ]/g, 'ህ')
-    .replace(/[ሖኆ]/g, 'ሆ')
+    .replace(/[ሀሃሐሓኀኃኸኻ]/g, 'ሀ')
+    .replace(/[ሁሑኁኹ]/g, 'ሁ')
+    .replace(/[ሂሒኂኺ]/g, 'ሂ')
+    .replace(/[ሄሔኄኼ]/g, 'ሄ')
+    .replace(/[ሕኅኽ]/g, 'ህ')
+    .replace(/[ሖኆኾ]/g, 'ሆ')
+    .replace(/[ኋሗኇዃ]/g, 'ሀ')
     .replace(/ሠ/g, 'ሰ')
     .replace(/ሡ/g, 'ሱ')
     .replace(/ሢ/g, 'ሲ')
@@ -38,7 +39,95 @@ export const normalizeAmharicSearchText = (text: string | number | undefined | n
     .replace(/ፄ/g, 'ጼ')
     .replace(/ፅ/g, 'ጽ')
     .replace(/ፆ/g, 'ጾ')
+    .replace(/ቐ/g, 'ቀ')
+    .replace(/ቑ/g, 'ቁ')
+    .replace(/ቒ/g, 'ቂ')
+    .replace(/ቓ/g, 'ቃ')
+    .replace(/ቔ/g, 'ቄ')
+    .replace(/ቕ/g, 'ቅ')
+    .replace(/ቖ/g, 'ቆ')
     .trim();
+};
+
+const ETHIOPIC_CONSONANT_BASE: Record<string, string> = (() => {
+  const map: Record<string, string> = {};
+  const addRange = (startCp: number, baseChar: string, count = 8) => {
+    for (let i = 0; i < count; i++) {
+      map[String.fromCodePoint(startCp + i)] = baseChar;
+    }
+  };
+  addRange(0x1200, 'ሀ'); // ሀ..ሇ
+  addRange(0x1208, 'ለ'); // ለ..ሏ
+  addRange(0x1210, 'ሀ'); // ሐ..ሗ -> ሀ
+  addRange(0x1218, 'መ'); // መ..ሟ
+  addRange(0x1220, 'ሰ'); // ሠ..ሧ -> ሰ
+  addRange(0x1228, 'ረ'); // ረ..ሯ
+  addRange(0x1230, 'ሰ'); // ሰ..ሷ
+  addRange(0x1238, 'ሸ'); // ሸ..ሿ
+  addRange(0x1240, 'ቀ'); // ቀ..ቆ
+  addRange(0x1248, 'ቀ'); // ቈ..቏
+  addRange(0x1250, 'ቀ'); // ቐ..ቖ
+  addRange(0x1258, 'ቀ'); // ቘ..቟
+  addRange(0x1260, 'በ'); // በ..ቧ
+  addRange(0x1268, 'ቨ'); // ቨ..ቯ
+  addRange(0x1270, 'ተ'); // ተ..ቷ
+  addRange(0x1278, 'ቸ'); // ቸ..ቿ
+  addRange(0x1280, 'ሀ'); // ኀ..ኇ -> ሀ
+  addRange(0x1288, 'ሀ'); // ኈ..኏
+  addRange(0x1290, 'ነ'); // ነ..ኗ
+  addRange(0x1298, 'ኘ'); // ኘ..ኟ
+  addRange(0x12a0, 'አ'); // አ..ኧ
+  addRange(0x12a8, 'ከ'); // ከ..ኯ
+  addRange(0x12b0, 'ከ'); // ኰ..኷
+  addRange(0x12b8, 'ሀ'); // ኸ..ዂ -> ሀ
+  addRange(0x12c0, 'ሀ'); // ዀ..዇
+  addRange(0x12c8, 'ወ'); // ወ..ዏ
+  addRange(0x12d0, 'አ'); // ዐ..ዖ -> አ
+  addRange(0x12d8, 'ዘ'); // ዘ..ዟ
+  addRange(0x12e0, 'ዠ'); // ዠ..ዧ
+  addRange(0x12e8, 'የ'); // የ..ዯ
+  addRange(0x12f0, 'ደ'); // ደ..ዷ
+  addRange(0x12f8, 'ደ'); // ዸ..ዿ
+  addRange(0x1300, 'ጀ'); // ጀ..ጇ
+  addRange(0x1308, 'ገ'); // ገ..ጏ
+  addRange(0x1310, 'ገ'); // ጐ..጗
+  addRange(0x1318, 'ገ'); // ጘ..ጟ
+  addRange(0x1320, 'ጠ'); // ጠ..ጧ
+  addRange(0x1328, 'ጨ'); // ጨ..ጯ
+  addRange(0x1330, 'ፐ'); // ጰ..ጷ -> ፐ
+  addRange(0x1338, 'ጸ'); // ጸ..ጿ
+  addRange(0x1340, 'ጸ'); // ፀ..ፇ -> ጸ
+  addRange(0x1348, 'ፈ'); // ፈ..ፏ
+  addRange(0x1350, 'ፐ'); // ፐ..ፗ
+  return map;
+})();
+
+const CANONICAL_AMHARIC_SKELETONS = new Map<string, string>([
+  ['መተየሰ', 'መተወሰ'], // ማቲዮስ <-> ማቴዎስ
+  ['ተደየሰ', 'ተደወሰ'], // ታዲዮስ/ታድዮስ <-> ታዴዎስ
+  ['ገረገሰ', 'ገየረገሰ'], // ጊርጊስ/ግርጊስ <-> ግዮርጊስ
+  ['አበነዘረ', 'አበነአዘረ'], // አብነዜር/አቤነዘር <-> አቤንኤዘር
+  ['እሰተፈነሰ', 'እሰጠፈነሰ'],
+  ['አሰተፈነሰ', 'አሰጠፈነሰ'],
+  ['የፈተየ', 'የፈተሀ'], // ዮፍታየ <-> ዮፍታሔ
+  ['ለመበበ', 'ለነበበ'], // ለምበቦ <-> ላንቤቦ
+  ['መመረሀረ', 'መመሀረ'], // መምረህሩ <-> መምህሩ
+  ['መነሰተ', 'መነገሰተ'], // መንስቱ <-> መንግስቱ
+  ['መበበበ', 'መከበበ'] // መብብብ <-> መክብብ
+]);
+
+/**
+ * Converts an Amharic token to its homophone-folded consonant skeleton
+ * (e.g., ሐና -> ሀነ, መስቀሌ -> መሰቀለ, ማቲዮስ -> መተወሰ) for safe spelling-variant matching.
+ */
+export const toAmharicConsonantSkeleton = (word: string | undefined | null): string => {
+  const clean = normalizeAmharicSearchText(word);
+  if (!clean) return '';
+  let out = '';
+  for (const ch of clean) {
+    out += ETHIOPIC_CONSONANT_BASE[ch] || ch;
+  }
+  return CANONICAL_AMHARIC_SKELETONS.get(out) || out;
 };
 
 export const matchesAmharicSearch = (

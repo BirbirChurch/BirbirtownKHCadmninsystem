@@ -5,6 +5,8 @@
 
 import React, { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { LazyErrorBoundary, lazyWithRetry } from './components/LazyBoundary';
+import { FingerprintSecurityModal } from './components/FingerprintSecurityModal';
+import { buildBiometricAccountKey } from './utils/biometricAuth';
 import {
   Shield,
   KeyRound,
@@ -220,6 +222,7 @@ export default function App() {
   const [isMoreHubOpen, setIsMoreHubOpen] = useState<boolean>(false);
   const [moreHubInitialTab, setMoreHubInitialTab] = useState<'feed' | 'email' | 'telegram'>('feed');
   const [isAiSearchOpen, setIsAiSearchOpen] = useState<boolean>(false);
+  const [isFingerprintModalOpen, setIsFingerprintModalOpen] = useState<boolean>(false);
   const openMoreHub = useCallback((tab: 'feed' | 'email' | 'telegram' = 'feed') => {
     setMoreHubInitialTab(tab);
     setIsMoreHubOpen(true);
@@ -542,13 +545,17 @@ return () => {
     role: Role,
     teacher?: Teacher,
     chapel?: string,
-    unitId?: OrgUnitId
+    unitId?: OrgUnitId,
+    openFingerprintSetup?: boolean
   ) => {
     if (role !== 'admin' && activeBrowserBlock?.isBlocked) {
       return;
     }
     setCurrentUserRole(role);
     setIsMobileSidebarOpen(false);
+    if (openFingerprintSetup) {
+      setIsFingerprintModalOpen(true);
+    }
     if (role === 'admin') {
       setLoggedInTeacher(null);
       setLoggedInChapel(null);
@@ -3509,6 +3516,7 @@ return (
             onNotificationClick={handleNotificationClick}
             onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
             onOpenAiSearch={() => setIsAiSearchOpen(true)}
+            onOpenFingerprintModal={() => setIsFingerprintModalOpen(true)}
           />
 
           {syncDiag?.status === 'permission_denied' &&
@@ -4798,6 +4806,39 @@ return (
           />
         </Suspense>
         </LazyErrorBoundary>
+      )}
+      {appData && currentUserRole && isFingerprintModalOpen && (
+        <FingerprintSecurityModal
+          isOpen={isFingerprintModalOpen}
+          onClose={() => setIsFingerprintModalOpen(false)}
+          account={{
+            accountKey: buildBiometricAccountKey(
+              currentUserRole,
+              loggedInUnit,
+              loggedInChapel,
+              loggedInTeacher?.id
+            ),
+            role: currentUserRole,
+            unitId: loggedInUnit,
+            chapel: loggedInChapel,
+            teacherId: loggedInTeacher?.id ?? null,
+            teacherName: loggedInTeacher?.name ?? null,
+            displayLabel:
+              currentUserRole === 'admin'
+                ? t('ዋና አዲሚን (Super Admin)', 'Super Admin')
+                : currentUserRole === 'children_coordinator'
+                  ? t('የልጆች አገልግሎት አስተባባሪ', 'Children Coordinator')
+                  : currentUserRole === 'youth_coordinator'
+                    ? t('የወጣቶች አገልግሎት አስተባባሪ', 'Youth Coordinator')
+                    : currentUserRole === 'teacher' && loggedInTeacher
+                      ? t(`መምህር ${loggedInTeacher.name}`, `Teacher ${loggedInTeacher.name}`)
+                      : loggedInChapel
+                        ? loggedInChapel
+                        : loggedInUnit
+                          ? unitName(loggedInUnit)
+                          : t('የቤተክርስቲያን መሪ', 'Church Leader')
+          }}
+        />
       )}
     </div>
   );

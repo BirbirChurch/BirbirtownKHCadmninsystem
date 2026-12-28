@@ -24,8 +24,19 @@ import {
   Globe,
   Ban,
   Landmark,
-  Scale
+  Scale,
+  Fingerprint,
+  CheckCircle2
 } from 'lucide-react';
+import {
+  BiometricSupportStatus,
+  StoredBiometricCredential,
+  buildBiometricAccountKey,
+  checkBiometricSupport,
+  getCredentialsForAccount,
+  getTeacherBiometricCredentials,
+  verifyBiometricAssertion
+} from '../utils/biometricAuth';
 import { DualLiveClock } from './DualDate';
 import {
   BlockedBrowserRule,
@@ -64,7 +75,8 @@ interface LoginPortalProps {
     role: Role,
     teacher?: Teacher,
     chapel?: string,
-    unitId?: OrgUnitId
+    unitId?: OrgUnitId,
+    openFingerprintSetup?: boolean
   ) => void;
 }
 
@@ -91,6 +103,150 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
   const [pinInput, setPinInput] = useState<string>('');
   const [showPin, setShowPin] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [biometricHint, setBiometricHint] = useState<string>('');
+  const [biometricBusy, setBiometricBusy] = useState<boolean>(false);
+  const [biometricSupport, setBiometricSupport] = useState<BiometricSupportStatus | null>(null);
+  const [enrollAfterPin, setEnrollAfterPin] = useState<boolean>(false);
+  const [selectedTeacherCredId, setSelectedTeacherCredId] = useState<string>('');
+  const [credRevision, setCredRevision] = useState<number>(0);
+
+  React.useEffect(() => {
+    let active = true;
+    void checkBiometricSupport().then((st) => {
+      if (active) setBiometricSupport(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isTeacherLoginMode =
+    activeMode === 'teacher' ||
+    (activeMode === 'unit' && activeUnitId === 'children_ministry' && childrenAuthMode === 'teacher');
+
+  const currentAccountKey = useMemo(() => {
+    if (activeMode === 'admin') return buildBiometricAccountKey('admin');
+    if (isTeacherLoginMode) return 'teacher:any';
+    if (activeMode === 'unit' && activeUnitId) {
+      if (activeUnitId === 'chapels_dept') {
+        return buildBiometricAccountKey('leader', 'chapels_dept', selectedChapel);
+      }
+      if (activeUnitId === 'children_ministry' && childrenAuthMode === 'coordinator') {
+        return buildBiometricAccountKey('children_coordinator', 'children_ministry');
+      }
+      if (activeUnitId === 'youth_ministry' && youthAuthMode === 'coordinator') {
+        return buildBiometricAccountKey('youth_coordinator', 'youth_ministry');
+      }
+      return buildBiometricAccountKey('leader', activeUnitId);
+    }
+    return '';
+  }, [activeMode, activeUnitId, selectedChapel, childrenAuthMode, youthAuthMode, isTeacherLoginMode]);
+
+  const currentBiometricCreds = useMemo<StoredBiometricCredential[]>(() => {
+    void credRevision;
+    if (!currentAccountKey) return [];
+    if (isTeacherLoginMode) return getTeacherBiometricCredentials();
+    return getCredentialsForAccount(currentAccountKey);
+  }, [currentAccountKey, isTeacherLoginMode, credRevision]);
+
+  const handleFingerprintLogin = async (forcedTeacherCred?: StoredBiometricCredential) => {
+    setErrorMsg('');
+    setBiometricHint('');
+    if (blockedRule?.isBlocked) {
+      setErrorMsg(
+        t(
+          'ይህ ብራውዘር በዋና አዲሚን ታግዷል፤ መግባት አይችሉም።',
+          'This browser is blocked by the Administrator and cannot sign in.'
+        )
+      );
+      return;
+    }
+
+    if (currentBiometricCreds.length === 0) {
+      if (biometricSupport && (!biometricSupport.supported || !biometricSupport.platformAvailable)) {
+        setBiometricHint(t(biometricSupport.reasonAm || '', biometricSupport.reasonEn || ''));
+      } else {
+        setBiometricHint(
+          t(
+            'ለዚህ ገጽ በዚህ መሣሪያ ላይ የጣት አሻራ ገና አልተመዘገበም። ከላይ ያለውን «ከገባሁ በኋላ የጣት አሻራ ልመዝግብ» ምረጡና በPIN አንድ ጊዜ ይግቡ።',
+            'No fingerprint is registered for this page on this device yet. Check "Register fingerprint after sign-in" above and enter your PIN once.'
+          )
+        );
+      }
+      return;
+    }
+
+    let candidates = currentBiometricCreds;
+    if (isTeacherLoginMode) {
+      if (forcedTeacherCred) {
+        candidates = [forcedTeacherCred];
+      } else if (selectedTeacherCredId) {
+        const picked = currentBiometricCreds.find((c) => c.credentialId === selectedTeacherCredId);
+        if (picked) candidates = [picked];
+      } else if (currentBiometricCreds.length > 1) {
+        setBiometricHint(
+          t('እባክዎ መጀመሪያ ከታች ስምዎን ይምረጡ።', 'Please select your name below first.')
+        );
+        return;
+      }
+    }
+
+    setBiometricBusy(true);
+    const res = await verifyBiometricAssertion(candidates);
+    setBiometricBusy(false);
+
+    if (!res.ok || !res.credential) {
+      if (!res.cancelled) {
+        setErrorMsg(
+          t(
+            res.errorAm || 'የጣት አሻራ ማረጋገጫ አልተሳካም። በPIN መግባት ይችላሉ።',
+            res.errorEn || 'Fingerprint verification failed. You can sign in with PIN.'
+          )
+        );
+      }
+      return;
+    }
+
+    setCredRevision((v) => v + 1);
+    const cred = res.credential;
+
+    if (cred.role === 'teacher') {
+      const matchedTeacher = teachers.find((tItem) => tItem.id === cred.teacherId);
+      if (!matchedTeacher) {
+        setErrorMsg(
+          t(
+            'ይህ የመምህር መለያ አልተገኘም። እባክዎ በPIN ይግቡ ወይም ዋና አዲሚንን ይጠይቁ።',
+            'This teacher account could not be found. Please sign in with PIN or contact Super Admin.'
+          )
+        );
+        return;
+      }
+      onLoginSuccess('teacher', matchedTeacher, undefined, 'children_ministry', false);
+      return;
+    }
+
+    if (cred.role === 'admin') {
+      onLoginSuccess('admin', undefined, undefined, undefined, false);
+      return;
+    }
+
+    if (cred.role === 'children_coordinator') {
+      onLoginSuccess('children_coordinator', undefined, undefined, 'children_ministry', false);
+      return;
+    }
+
+    if (cred.role === 'youth_coordinator') {
+      onLoginSuccess('youth_coordinator', undefined, undefined, 'youth_ministry', false);
+      return;
+    }
+
+    if (cred.chapel) {
+      onLoginSuccess('leader', undefined, cred.chapel, 'chapels_dept', false);
+      return;
+    }
+
+    onLoginSuccess('leader', undefined, undefined, (cred.unitId || activeUnitId || 'office') as OrgUnitId, false);
+  };
 
   const generalAssemblyUnit = useMemo(() => getOrgUnitById('general_assembly')!, []);
   const auditorUnit = useMemo(() => getOrgUnitById('auditor')!, []);
@@ -106,6 +262,9 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     setPinInput('');
     setShowPin(false);
     setErrorMsg('');
+    setBiometricHint('');
+    setEnrollAfterPin(false);
+    setSelectedTeacherCredId('');
   };
 
   const handleSelectUnit = (unitId: OrgUnitId) => {
@@ -114,6 +273,9 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     setPinInput('');
     setShowPin(false);
     setErrorMsg('');
+    setBiometricHint('');
+    setEnrollAfterPin(false);
+    setSelectedTeacherCredId('');
     if (unitId === 'children_ministry') {
       setChildrenAuthMode('coordinator');
     }
@@ -131,6 +293,9 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     setPinInput('');
     setShowPin(false);
     setErrorMsg('');
+    setBiometricHint('');
+    setEnrollAfterPin(false);
+    setSelectedTeacherCredId('');
   };
 
   const recordFailedAttempt = (
@@ -177,7 +342,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     if (activeMode === 'admin') {
       const expected = String(adminPin || '1234').trim();
       if (entered === expected) {
-        onLoginSuccess('admin');
+        onLoginSuccess('admin', undefined, undefined, undefined, enrollAfterPin);
       } else {
         recordFailedAttempt('ዋና አዲሚን (Super Admin)', 'admin', entered);
         setErrorMsg(t('የዋና አዲሚን መግቢያ ቁልፍ (PIN) ትክክል አይደለም!', 'Incorrect Super Admin PIN!'));
@@ -190,7 +355,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
         (tItem) => String(tItem.pin || '').trim() !== '' && String(tItem.pin || '').trim() === entered
       );
       if (matchedTeacher) {
-        onLoginSuccess('teacher', matchedTeacher, undefined, 'children_ministry');
+        onLoginSuccess('teacher', matchedTeacher, undefined, 'children_ministry', enrollAfterPin);
       } else {
         recordFailedAttempt('የልጆች አገልግሎት › የሰንበት ት/ቤት መምህር', 'teacher', entered);
         setErrorMsg(t('ያስገቡት የመምህር የምስጥር ቁጥር (PIN) ትክክል አይደለም!', 'Invalid Sunday School teacher PIN!'));
@@ -207,7 +372,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
           chapelPins?.[selectedChapel] || DEFAULT_CHAPEL_PINS[selectedChapel] || ''
         ).trim();
         if (expected && entered === expected) {
-          onLoginSuccess('leader', undefined, selectedChapel, 'chapels_dept');
+          onLoginSuccess('leader', undefined, selectedChapel, 'chapels_dept', enrollAfterPin);
         } else {
           recordFailedAttempt(`ቻፕል › ${selectedChapel}`, `chapel:${selectedChapel}`, entered);
           setErrorMsg(
@@ -223,7 +388,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
       if (activeUnitId === 'children_ministry' && childrenAuthMode === 'coordinator') {
         const expectedCoordinatorPin = String(childrenCoordinatorPin || '5679').trim();
         if (entered === expectedCoordinatorPin) {
-          onLoginSuccess('children_coordinator', undefined, undefined, 'children_ministry');
+          onLoginSuccess('children_coordinator', undefined, undefined, 'children_ministry', enrollAfterPin);
         } else {
           recordFailedAttempt('የልጆች አገልግሎት አስተባባሪ', 'children_coordinator', entered);
           setErrorMsg(
@@ -239,7 +404,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
       if (activeUnitId === 'youth_ministry' && youthAuthMode === 'coordinator') {
         const expectedYouthCoordinatorPin = String(youthCoordinatorPin || '3214').trim();
         if (entered === expectedYouthCoordinatorPin) {
-          onLoginSuccess('youth_coordinator', undefined, undefined, 'youth_ministry');
+          onLoginSuccess('youth_coordinator', undefined, undefined, 'youth_ministry', enrollAfterPin);
         } else {
           recordFailedAttempt('የወጣቶች አገልግሎት አስተባባሪ', 'youth_coordinator', entered);
           setErrorMsg(
@@ -258,7 +423,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
           : String(unitPins?.[activeUnitId] || unitDef.defaultPin).trim();
 
       if (entered === expectedUnitPin) {
-        onLoginSuccess('leader', undefined, undefined, activeUnitId);
+        onLoginSuccess('leader', undefined, undefined, activeUnitId, enrollAfterPin);
       } else {
         const targetLabel =
           activeUnitId === 'youth_ministry'
@@ -1104,6 +1269,26 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                     </div>
                   </div>
 
+                  {/* Optional post-PIN fingerprint enrollment toggle */}
+                  {biometricSupport?.supported &&
+                    biometricSupport?.platformAvailable &&
+                    currentBiometricCreds.length === 0 && (
+                      <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={enrollAfterPin}
+                          onChange={(e) => setEnrollAfterPin(e.target.checked)}
+                          className="w-4 h-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                        />
+                        <span>
+                          {t(
+                            'ከገባሁ በኋላ የጣት አሻራዬን በዚህ መሣሪያ ላይ ልመዝግብ',
+                            'Register my fingerprint on this device after sign-in'
+                          )}
+                        </span>
+                      </label>
+                    )}
+
                   <button
                     type="submit"
                     className={`w-full ${hdr.buttonBg} text-white font-bold py-3 px-4 rounded-xl transition duration-200 cursor-pointer flex items-center justify-center gap-2`}
@@ -1112,6 +1297,80 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                     <Check className="w-4 h-4 text-amber-300" />
                   </button>
                 </form>
+
+                {/* Optional Fingerprint / Biometric Sign-In */}
+                <div className="mt-4 pt-4 border-t border-slate-200 space-y-2.5">
+                  <div className="text-center text-[11px] font-bold text-slate-400">
+                    {t('ወይም በአማራጭ', 'OR OPTIONAL')}
+                  </div>
+
+                  {isTeacherLoginMode && currentBiometricCreds.length > 1 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-bold text-slate-700">
+                        {t('ስምዎን ይምረጡ (በዚህ መሣሪያ የተመዘገቡ)፦', 'Choose your name (enrolled on this device):')}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {currentBiometricCreds.map((c) => {
+                          const active = selectedTeacherCredId === c.credentialId;
+                          return (
+                            <button
+                              key={c.credentialId}
+                              type="button"
+                              onClick={() => {
+                                setSelectedTeacherCredId(c.credentialId);
+                                setBiometricHint('');
+                                void handleFingerprintLogin(c);
+                              }}
+                              className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                                active
+                                  ? 'bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border-emerald-200'
+                              }`}
+                            >
+                              <Fingerprint className="w-3.5 h-3.5" />
+                              <span>{c.teacherName || c.displayLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={biometricBusy}
+                    onClick={() => void handleFingerprintLogin()}
+                    className={`w-full py-2.5 px-4 rounded-xl border-2 text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 ${
+                      currentBiometricCreds.length > 0
+                        ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-500 text-emerald-950'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <Fingerprint
+                      className={`w-4 h-4 shrink-0 ${
+                        currentBiometricCreds.length > 0 ? 'text-emerald-700' : 'text-slate-500'
+                      }`}
+                    />
+                    <span>
+                      {biometricBusy
+                        ? t('ጣትዎን ያስቀምጡ...', 'Touch your fingerprint sensor...')
+                        : t('በጣት አሻራ ግባ', 'Sign in with Fingerprint')}
+                    </span>
+                    {currentBiometricCreds.length > 0 && !biometricBusy && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>{t('ዝግጁ', 'Ready')}</span>
+                      </span>
+                    )}
+                  </button>
+
+                  {biometricHint && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-[11px] font-semibold leading-relaxed flex items-start gap-2">
+                      <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                      <span>{biometricHint}</span>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           );

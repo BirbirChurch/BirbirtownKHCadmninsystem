@@ -26,7 +26,9 @@ export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(FIREB
 function createFirestoreInstance(): Firestore {
   try {
     return initializeFirestore(firebaseApp, {
-      experimentalAutoDetectLongPolling: true
+      // Force HTTPS long-polling so proxied/iframe/restricted networks never stall on WebChannel streaming
+      experimentalForceLongPolling: true,
+      ignoreUndefinedProperties: true
     });
   } catch {
     return getFirestore(firebaseApp);
@@ -93,6 +95,26 @@ export async function testFirestoreConnection(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return false;
   }
+  // Fast HTTPS REST check avoids waiting on WebChannel streaming sockets that may stall in iframes/proxies
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      FIREBASE_PROJECT_ID
+    )}/databases/(default)/documents/app_data/kaleheywet_data?mask.fieldPaths=syncTs`;
+    const res = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller?.signal
+    });
+    if (timer) clearTimeout(timer);
+    // Any HTTP status returned by Firestore servers (200, 403, 404) proves the backend is reachable
+    if (res.status >= 200 && res.status < 500) {
+      return true;
+    }
+  } catch {
+    // Fall through to SDK check below
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
@@ -109,7 +131,6 @@ export async function testFirestoreConnection(): Promise<boolean> {
     ) {
       return false;
     }
-    // Any server-returned status (e.g. not-found / permission-denied) proves Firestore is reachable
     return true;
   }
 }
