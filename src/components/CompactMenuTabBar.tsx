@@ -155,7 +155,7 @@ export const CompactMenuTabBar: React.FC<CompactMenuTabBarProps> = ({
 
             {isMenuOpen && (
               <div
-                className={`absolute right-0 top-full mt-2 z-40 bg-white border border-slate-200 rounded-2xl shadow-xl p-2 ${
+                className={`absolute right-0 top-full mt-2 z-40 max-h-[65dvh] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-2 ${
                   items.length >= 9
                     ? 'w-[min(92vw,540px)] grid grid-cols-1 sm:grid-cols-2 gap-1.5'
                     : 'w-[min(92vw,310px)] flex flex-col gap-1'
@@ -319,7 +319,7 @@ export const ActionMenuBar: React.FC<ActionMenuBarProps> = ({
           </button>
 
           {open && (
-            <div className="absolute right-0 top-full mt-2 z-40 w-[min(90vw,290px)] bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 space-y-1">
+            <div className="absolute right-0 top-full mt-2 z-40 w-[min(90vw,290px)] max-h-[65dvh] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 space-y-1">
               {menuItems.map((item) => {
                 const Icon = item.icon;
                 return (

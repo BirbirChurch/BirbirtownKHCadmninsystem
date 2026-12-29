@@ -661,7 +661,7 @@ export const ChurchChildrenTab: React.FC<ChurchChildrenTabProps> = ({
   onChangeNameScriptMode,
   onOpenTransliterator
 }) => {
-  const [localScriptMode, setLocalScriptMode] = useState<NameScriptMode>('am');
+  const [localScriptMode, setLocalScriptMode] = useState<NameScriptMode>('en');
   const activeNameMode: NameScriptMode = nameScriptMode ?? localScriptMode;
   const setActiveNameMode = (mode: NameScriptMode) => {
     setLocalScriptMode(mode);

@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { getAdaptivePageSize } from '../utils/devicePerformance';
 import {
   CheckCircle2,
   ChevronDown,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { normalizeAmharicSearchText } from '../utils/amharicSearchAndChapel';
+import { transliterateAmharicToEnglish } from '../utils/amharicTransliterator';
 import {
   NonIncludedChapelGroup,
   NonIncludedMemberRow,
@@ -50,7 +52,7 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
   statusFilter,
   onChangeStatusFilter
 }) => {
-  const { t, chapelLabel } = useLanguage();
+  const { t, chapelLabel, personName, nameScriptMode } = useLanguage();
   const exportRef = useRef<HTMLDivElement>(null);
 
   const [selectedChapel, setSelectedChapel] = useState<string>('all');
@@ -59,7 +61,7 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedChapels, setExpandedChapels] = useState<Record<string, boolean>>({});
   const [collapsedChapels, setCollapsedChapels] = useState<Record<string, boolean>>({});
-  const [pageSize, setPageSize] = useState<number | 'all'>(100);
+  const [pageSize, setPageSize] = useState<number | 'all'>(() => getAdaptivePageSize(100, 30, 50));
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   const activeChapelFilter = lockedChapel ? 'all' : selectedChapel;
@@ -95,6 +97,9 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
         const filtered = source.filter((m) => {
           if (genderFilter !== 'all' && m.gender !== genderFilter) return false;
           if (!q) return true;
+          const qLower = searchQuery.trim().toLowerCase();
+          const enName = transliterateAmharicToEnglish(m.memberName).toLowerCase();
+          if (qLower && enName.includes(qLower)) return true;
           const joined = normalizeAmharicSearchText(
             [
               m.memberName,
@@ -210,7 +215,8 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
                   chapel: activeScopeChapel,
                   inclusiveAge,
                   statusFilter,
-                  overrideRowsByChapel
+                  overrideRowsByChapel,
+                  nameScriptMode
                 })
               }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
@@ -236,7 +242,8 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
                   chapel: activeScopeChapel,
                   inclusiveAge,
                   statusFilter,
-                  overrideRowsByChapel
+                  overrideRowsByChapel,
+                  nameScriptMode
                 })
               }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-800 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
@@ -559,7 +566,8 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
                         chapel: g.chapel,
                         inclusiveAge,
                         statusFilter,
-                        overrideRowsByChapel: { [g.chapel]: rows }
+                        overrideRowsByChapel: { [g.chapel]: rows },
+                        nameScriptMode
                       })
                     }
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-extrabold cursor-pointer"
@@ -576,7 +584,8 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
                         chapel: g.chapel,
                         inclusiveAge,
                         statusFilter,
-                        overrideRowsByChapel: { [g.chapel]: rows }
+                        overrideRowsByChapel: { [g.chapel]: rows },
+                        nameScriptMode
                       })
                     }
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-[11px] font-extrabold cursor-pointer"
@@ -628,7 +637,7 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
                               {m.memberCode || '—'}
                             </td>
                             <td className="border border-slate-300 py-1.5 px-3 font-extrabold text-slate-900">
-                              {m.memberName}
+                              {personName(m.memberName)}
                             </td>
                             <td className="border border-slate-300 py-1.5 px-2 text-center font-bold text-slate-700">
                               {m.gender || '—'}
@@ -698,7 +707,7 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
                   </div>
 
                   {/* Pagination (Single Chapel) or Expand All (All Chapels) */}
-                  {isSingleChapelView && rows.length > 100 && (
+                  {isSingleChapelView && rows.length > 30 && (
                     <div className="mt-3 pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
                       <span className="text-slate-500 font-semibold tabular-nums">
                         {rowOffset + 1}–{Math.min(rowOffset + displayedMembers.length, rows.length)} / {rows.length}
@@ -712,6 +721,8 @@ export const NonIncludedOver20PartnersPanel: React.FC<NonIncludedOver20PartnersP
                           }}
                           className="px-2 py-1 border border-slate-200 rounded-lg bg-white text-slate-700 font-bold"
                         >
+                          <option value="30">30 / ገጽ</option>
+                          <option value="50">50 / ገጽ</option>
                           <option value="100">100 / ገጽ</option>
                           <option value="200">200 / ገጽ</option>
                           <option value="all">{t('ሁሉንም አሳይ', 'Show All')}</option>

@@ -53,7 +53,7 @@ export const EvangelismOverdueAlertModal: React.FC<EvangelismOverdueAlertModalPr
   onSaveAlerts,
   senderName = 'የወንጌል አገልግሎት'
 }) => {
-  const { t, chapelLabel } = useLanguage();
+  const { t, chapelLabel, personName } = useLanguage();
 
   const passedInfo = useMemo(() => getPassedFiscalMonths(currentYear), [currentYear]);
 
@@ -502,7 +502,7 @@ export const EvangelismOverdueAlertModal: React.FC<EvangelismOverdueAlertModalPr
                                   <tr key={`${group.chapel}_${m.memberName}_${idx}`} className="hover:bg-slate-50/70">
                                     <td className="py-2 px-3 text-slate-400 tabular-nums">{idx + 1}</td>
                                     <td className="py-2 px-3 font-extrabold text-slate-900">
-                                      {m.memberName}
+                                      {personName(m.memberName)}
                                     </td>
                                     <td className="py-2 px-3 text-slate-600 tabular-nums">
                                       {m.memberCode || '—'}
@@ -553,7 +553,7 @@ export const EvangelismOverdueAlertModal: React.FC<EvangelismOverdueAlertModalPr
                             key={`unassigned_${m.memberName}_${idx}`}
                             className="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-bold text-slate-800"
                           >
-                            {m.memberName}{' '}
+                            {personName(m.memberName)}{' '}
                             <span className="text-rose-700">({m.unpaidMonthLabels.join('፣ ')})</span>
                           </span>
                         ))}

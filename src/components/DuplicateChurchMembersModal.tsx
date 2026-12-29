@@ -32,6 +32,8 @@ import {
 } from '../utils/churchMemberDeduplicator';
 import { buildFamilyDirectory, FamilyGroupRecord } from '../utils/familyDirectory';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
+import { useLanguage } from '../context/LanguageContext';
+import { transliterateAmharicToEnglish } from '../utils/amharicTransliterator';
 
 interface DuplicateChurchMembersModalProps {
   isOpen: boolean;
@@ -69,6 +71,7 @@ export const DuplicateChurchMembersModal: React.FC<DuplicateChurchMembersModalPr
   headConflictCount = 0,
   onOpenHeadConflicts
 }) => {
+  const { personName } = useLanguage();
   const [kindFilter, setKindFilter] = useState<KindFilterValue>('all');
   const [chapelFilter, setChapelFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -106,11 +109,13 @@ export const DuplicateChurchMembersModal: React.FC<DuplicateChurchMembersModalPr
           matchesAmharicSearch(
             searchTerm,
             m.name,
+            transliterateAmharicToEnglish(m.name),
             m.memberCode,
             m.familyCode,
             m.phone,
             m.chapel,
             m.parentName,
+            m.parentName ? transliterateAmharicToEnglish(m.parentName) : '',
             m.residence
           )
         );
@@ -158,7 +163,7 @@ export const DuplicateChurchMembersModal: React.FC<DuplicateChurchMembersModalPr
 
     onResolveDuplicates([mergedPrimary], mergePairs);
     showFeedback(
-      `✓ "${mergedPrimary.name}" የተደራረቡ ${group.members.length} መዝገቦች በአንድ ላይ ተዋህደዋል።`
+      `✓ "${personName(mergedPrimary.name)}" የተደራረቡ ${group.members.length} መዝገቦች በአንድ ላይ ተዋህደዋል።`
     );
   };
 
@@ -214,12 +219,12 @@ export const DuplicateChurchMembersModal: React.FC<DuplicateChurchMembersModalPr
           group.confidence === 'high' ? 'ከፍተኛ ተመሳሳይነት' : 'መካከለኛ / ማረጋገጫ የሚፈልግ',
           m.id === primaryId ? 'ዋና መዝገብ (ይቀመጥ)' : 'ትርፍ / የሚዋሃድ',
           m.memberCode || '-',
-          m.name,
+          personName(m.name),
           m.gender || '-',
           m.age !== undefined && m.age !== null && m.age !== '' ? m.age : '-',
           mapToOfficialChapel(m.chapel || ''),
           m.phone || '-',
-          m.parentName || '-',
+          m.parentName ? personName(m.parentName) : '-',
           m.residence || '-',
           Array.isArray(m.linkedSectorRecords) ? m.linkedSectorRecords.length : 0
         ]);
@@ -659,7 +664,7 @@ export const DuplicateChurchMembersModal: React.FC<DuplicateChurchMembersModalPr
                                     />
                                     <div className="min-w-0">
                                       <div className="font-extrabold text-slate-900 truncate max-w-[200px]">
-                                        {m.name}
+                                        {personName(m.name)}
                                       </div>
                                       {(() => {
                                         const famCtx = familyByMemberId.get(m.id);
@@ -675,7 +680,7 @@ export const DuplicateChurchMembersModal: React.FC<DuplicateChurchMembersModalPr
                                           <div className="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-800 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded mt-0.5">
                                             <Home className="w-3 h-3 text-rose-600 shrink-0" />
                                             <span>
-                                              በ«{famCtx.fam.headName}» ቤት ({m.relationToHead || 'አባል'})
+                                              በ«{personName(famCtx.fam.headName)}» ቤት ({m.relationToHead || 'አባል'})
                                             </span>
                                           </div>
                                         );
@@ -739,7 +744,7 @@ export const DuplicateChurchMembersModal: React.FC<DuplicateChurchMembersModalPr
                                             onClick={() => {
                                               onDeleteSingleMember(m.id);
                                               setConfirmDeleteId(null);
-                                              showFeedback(`✓ "${m.name}" ከመዝገቡ ተሰርዟል።`);
+                                              showFeedback(`✓ "${personName(m.name)}" ከመዝገቡ ተሰርዟል።`);
                                             }}
                                             className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-700 cursor-pointer"
                                           >

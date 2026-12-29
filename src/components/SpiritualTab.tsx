@@ -5,6 +5,7 @@ import { PersonPhotoField, PersonPhotoValue } from './PersonPhotoField';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { SpiritualMember, Role } from '../types';
 import { downloadCSV, readCSVFile } from '../utils/csv';
+import { useLanguage } from '../context/LanguageContext';
 
 interface SpiritualTabProps {
   groups: string[];
@@ -27,6 +28,7 @@ export const SpiritualTab: React.FC<SpiritualTabProps> = ({
   onAddGroup,
   currentUserRole
 }) => {
+  const { personName } = useLanguage();
   const [selectedGroup, setSelectedGroup] = useState<string>(groups[0] || 'የምስራች ክለብ');
   const [studyTypeFilter, setStudyTypeFilter] = useState<string>('all');
   const [showMemberModal, setShowMemberModal] = useState(false);
@@ -146,7 +148,7 @@ export const SpiritualTab: React.FC<SpiritualTabProps> = ({
   const handleExportCSV = () => {
     let csv = '\uFEFFተ.ቁ,ሙሉ ስም,ዕድሜ,ፆታ,የትምህርት ቡድን,የጥናት ዓይነት\n';
     filteredMembers.forEach((m, idx) => {
-      csv += `${idx + 1},"${m.name}",${m.age},${m.gender},"${m.group}","${m.studyType || ''}"\n`;
+      csv += `${idx + 1},"${personName(m.name)}",${m.age},${m.gender},"${m.group}","${m.studyType || ''}"\n`;
     });
     downloadCSV(csv, `${selectedGroup}_ተማሪዎች_ዝርዝር.csv`);
   };
@@ -358,7 +360,7 @@ export const SpiritualTab: React.FC<SpiritualTabProps> = ({
                           photoStorageKey={m.photoStorageKey}
                           size="sm"
                         />
-                        <span>{m.name}</span>
+                        <span>{personName(m.name)}</span>
                       </div>
                     </td>
                     <td className="py-2.5 px-3 border-r border-slate-200">{m.age}</td>

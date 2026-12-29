@@ -5,7 +5,6 @@
 
 import React, { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { LazyErrorBoundary, lazyWithRetry } from './components/LazyBoundary';
-import { FingerprintSecurityModal } from './components/FingerprintSecurityModal';
 import { buildBiometricAccountKey } from './utils/biometricAuth';
 import {
   Shield,
@@ -111,9 +110,23 @@ import { installGlobalArrowKeyNavigation } from './utils/globalKeyboardNavigatio
 import { computeMemberAgeCohorts } from './utils/chapelDemographics';
 import { findActiveBrowserBlock, getCurrentBrowserInfo } from './utils/browserIdentity';
 import { useLanguage } from './context/LanguageContext';
-import { AppwriteSyncModal } from './components/AppwriteSyncModal';
-import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { OfflineIndicator } from './components/OfflineIndicator';
+
+const AppwriteSyncModal = lazyWithRetry(() =>
+  import('./components/AppwriteSyncModal').then((m) => ({
+    default: m.AppwriteSyncModal
+  }))
+);
+const SuperAdminDashboard = lazyWithRetry(() =>
+  import('./components/SuperAdminDashboard').then((m) => ({
+    default: m.SuperAdminDashboard
+  }))
+);
+const FingerprintSecurityModal = lazyWithRetry(() =>
+  import('./components/FingerprintSecurityModal').then((m) => ({
+    default: m.FingerprintSecurityModal
+  }))
+);
 import {
   AppNotificationItem,
   buildUserNotifications,
@@ -190,7 +203,7 @@ const AiScopedSearchModal = lazyWithRetry(() =>
 );
 
 export default function App() {
-  const { t, unitName, chapelLabel } = useLanguage();
+  const { t, unitName, chapelLabel, nameScriptMode, setNameScriptMode } = useLanguage();
   const [appData, setAppData] = useState<AppData | null>(null);
   const [syncStatus, setSyncStatus] = useState<'connected' | 'saving' | 'offline' | 'error'>('connected');
   const [syncDiag, setSyncDiag] = useState<SyncDiagnosticInfo | null>(null);
@@ -238,23 +251,12 @@ export default function App() {
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
   }, [currentUserRole]);
-  const [nameScriptMode, setNameScriptMode] = useState<NameScriptMode>(() => {
-    try {
-      const saved = localStorage.getItem('bk_name_script_mode');
-      if (saved === 'am' || saved === 'both' || saved === 'en') return saved;
-    } catch {
-      // ignore storage failure
-    }
-    return 'am';
-  });
-  const handleChangeNameScriptMode = useCallback((mode: NameScriptMode) => {
-    setNameScriptMode(mode);
-    try {
-      localStorage.setItem('bk_name_script_mode', mode);
-    } catch {
-      // ignore storage failure
-    }
-  }, []);
+  const handleChangeNameScriptMode = useCallback(
+    (mode: NameScriptMode) => {
+      setNameScriptMode(mode);
+    },
+    [setNameScriptMode]
+  );
   const [dismissedAgeBannerYear, setDismissedAgeBannerYear] = useState<string | null>(null);
   const [ageSyncFeedback, setAgeSyncFeedback] = useState<string>('');
 
@@ -4808,6 +4810,8 @@ return (
         </LazyErrorBoundary>
       )}
       {appData && currentUserRole && isFingerprintModalOpen && (
+        <LazyErrorBoundary compact>
+        <Suspense fallback={null}>
         <FingerprintSecurityModal
           isOpen={isFingerprintModalOpen}
           onClose={() => setIsFingerprintModalOpen(false)}
@@ -4839,6 +4843,8 @@ return (
                           : t('የቤተክርስቲያን መሪ', 'Church Leader')
           }}
         />
+        </Suspense>
+        </LazyErrorBoundary>
       )}
     </div>
   );

@@ -27,6 +27,7 @@ import { MemberMinistryProfile, EVANGELISM_MASTER_STATUS_META } from '../utils/m
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { DualDateBadge } from './DualDate';
 import { copyTextSafely } from '../utils/clipboard';
+import { useLanguage } from '../context/LanguageContext';
 
 interface MemberUnifiedProfileModalProps {
   member: ChurchMember | null;
@@ -94,6 +95,7 @@ export const MemberUnifiedProfileModal: React.FC<MemberUnifiedProfileModalProps>
   onClose,
   onEditMember
 }) => {
+  const { personName } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilterKey>('all');
   const [selectedSector, setSelectedSector] = useState<string>('all');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -172,7 +174,7 @@ export const MemberUnifiedProfileModal: React.FC<MemberUnifiedProfileModalProps>
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight truncate">
-                  {member.name}
+                  {personName(member.name)}
                 </h2>
                 {member.memberCode && (
                   <button

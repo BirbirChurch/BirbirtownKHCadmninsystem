@@ -54,7 +54,7 @@ export const ChapelLeadersTab: React.FC<ChapelLeadersTabProps> = ({
   churchMembers = [],
   onSaveChapelLeaders
 }) => {
-  const { t, chapelLabel } = useLanguage();
+  const { t, chapelLabel, personName } = useLanguage();
   const chapelLeadersExportRef = useRef<HTMLDivElement | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ChapelLeaderCategoryId | 'all'>('all');
   const [selectedChapelFilter, setSelectedChapelFilter] = useState<string>(scopedChapel || 'all');
@@ -698,7 +698,7 @@ export const ChapelLeadersTab: React.FC<ChapelLeadersTabProps> = ({
                             photoStorageKey={m.photoStorageKey}
                             size="xs"
                           />
-                          <span className="font-bold text-slate-900 break-words leading-snug">{m.name}</span>
+                          <span className="font-bold text-slate-900 break-words leading-snug">{personName(m.name)}</span>
                         </span>
                         <span className="text-slate-500 shrink-0">{m.chapel} · {m.phone || ''}</span>
                       </button>

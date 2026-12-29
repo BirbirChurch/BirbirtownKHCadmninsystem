@@ -5,6 +5,13 @@ import './index.css';
 import { LanguageProvider } from './context/LanguageContext';
 import { TextWeightProvider } from './context/TextWeightContext';
 import { HoverInfoReaderProvider } from './components/HoverInfoReader';
+import {
+  applyAdaptiveDeviceProfile,
+  installBrowserCompatGuards
+} from './utils/devicePerformance';
+
+installBrowserCompatGuards();
+applyAdaptiveDeviceProfile();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({

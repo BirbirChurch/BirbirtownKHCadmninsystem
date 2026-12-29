@@ -2,6 +2,13 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { OrgUnitId } from '../types';
 import { getOrgUnitById } from '../constants/churchStructure';
 import { AppLanguage, UNIT_TRANSLATIONS_EN, bi, translateChapelName, translateClassName } from '../utils/i18n';
+import {
+  NameScriptMode,
+  formatNameForScriptMode,
+  transliterateAmharicToEnglish
+} from '../utils/amharicTransliterator';
+
+export const NAME_SCRIPT_STORAGE_KEY = 'bk_name_script_mode_v2';
 
 interface LanguageContextValue {
   lang: AppLanguage;
@@ -12,6 +19,9 @@ interface LanguageContextValue {
   unitDesc: (unitId: OrgUnitId, fallbackAm?: string) => string;
   chapelLabel: (chapel: string) => string;
   classLabel: (className: string) => string;
+  nameScriptMode: NameScriptMode;
+  setNameScriptMode: (mode: NameScriptMode) => void;
+  personName: (name: string | undefined | null) => string;
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
@@ -22,7 +32,10 @@ const LanguageContext = createContext<LanguageContextValue>({
   unitName: (unitId, fallbackAm) => getOrgUnitById(unitId)?.name || fallbackAm || unitId,
   unitDesc: (unitId, fallbackAm) => getOrgUnitById(unitId)?.shortDesc || fallbackAm || '',
   chapelLabel: (chapel) => chapel,
-  classLabel: (className) => className
+  classLabel: (className) => className,
+  nameScriptMode: 'en',
+  setNameScriptMode: () => {},
+  personName: (name) => transliterateAmharicToEnglish(name) || String(name || '')
 });
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -36,6 +49,16 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return 'am';
   });
 
+  const [nameScriptMode, setNameScriptModeState] = useState<NameScriptMode>(() => {
+    try {
+      const saved = localStorage.getItem(NAME_SCRIPT_STORAGE_KEY);
+      if (saved === 'en' || saved === 'both' || saved === 'am') return saved;
+    } catch {
+      // ignore storage failure
+    }
+    return 'en';
+  });
+
   useEffect(() => {
     try {
       localStorage.setItem('bk_ui_lang', lang);
@@ -47,8 +70,20 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [lang]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAME_SCRIPT_STORAGE_KEY, nameScriptMode);
+    } catch {
+      // ignore storage failure
+    }
+  }, [nameScriptMode]);
+
   const setLang = useCallback((next: AppLanguage) => {
     setLangState(next);
+  }, []);
+
+  const setNameScriptMode = useCallback((next: NameScriptMode) => {
+    setNameScriptModeState(next);
   }, []);
 
   const toggleLang = useCallback(() => {
@@ -87,9 +122,31 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [lang]
   );
 
+  const personName = useCallback(
+    (name: string | undefined | null) => {
+      if (name === undefined || name === null) return '';
+      const clean = String(name).trim();
+      if (!clean) return '';
+      return formatNameForScriptMode(clean, nameScriptMode);
+    },
+    [nameScriptMode]
+  );
+
   return (
     <LanguageContext.Provider
-      value={{ lang, setLang, toggleLang, t, unitName, unitDesc, chapelLabel, classLabel }}
+      value={{
+        lang,
+        setLang,
+        toggleLang,
+        t,
+        unitName,
+        unitDesc,
+        chapelLabel,
+        classLabel,
+        nameScriptMode,
+        setNameScriptMode,
+        personName
+      }}
     >
       {children}
     </LanguageContext.Provider>
@@ -97,3 +154,4 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 };
 
 export const useLanguage = () => useContext(LanguageContext);
+

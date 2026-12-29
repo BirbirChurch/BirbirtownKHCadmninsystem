@@ -22,6 +22,7 @@ import { PersonPhotoField, PersonPhotoValue } from './PersonPhotoField';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { Teacher, Role } from '../types';
 import { downloadCSV, readCSVFile } from '../utils/csv';
+import { useLanguage } from '../context/LanguageContext';
 
 interface TeachersTabProps {
   teachers: Teacher[];
@@ -44,6 +45,7 @@ export const TeachersTab: React.FC<TeachersTabProps> = ({
   onDeleteTeacher,
   onReorderTeachers
 }) => {
+  const { personName } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPins, setShowPins] = useState(false);
@@ -178,7 +180,7 @@ export const TeachersTab: React.FC<TeachersTabProps> = ({
   const handleExportCSV = () => {
     let csv = '\uFEFFተ.ቁ,የመምህሩ ሙሉ ስም,የተመደበበት ክፍል,የተመደበበት ትምህርት,ስልክ ቁጥር' + (isAdmin ? ',የግል PIN\n' : '\n');
     filteredTeachers.forEach((t, idx) => {
-      csv += `${idx + 1},"${t.name}","${t.assignedClass}","${t.assignedSubject || 'አጠቃላይ'}","${t.phone || ''}"` + (isAdmin ? `,"${t.pin}"\n` : '\n');
+      csv += `${idx + 1},"${personName(t.name)}","${t.assignedClass}","${t.assignedSubject || 'አጠቃላይ'}","${t.phone || ''}"` + (isAdmin ? `,"${t.pin}"\n` : '\n');
     });
     downloadCSV(csv, 'የመምህራን_ዝርዝር_መዝገብ.csv');
   };
@@ -396,7 +398,7 @@ export const TeachersTab: React.FC<TeachersTabProps> = ({
                               className="w-full bg-transparent border-b border-transparent hover:border-slate-300 focus:border-teal-600 focus:bg-white px-1 py-0.5 rounded text-xs outline-none"
                             />
                           ) : (
-                            <span>{t.name}</span>
+                            <span>{personName(t.name)}</span>
                           )}
                         </div>
                       </div>

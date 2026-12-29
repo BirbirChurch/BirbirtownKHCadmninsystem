@@ -55,7 +55,16 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2,mjs}'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          globIgnores: [
+            '**/vendor-pdf-*.js',
+            '**/vendor-docx-*.js',
+            '**/vendor-pptx-*.js',
+            '**/vendor-jspdf-*.js',
+            '**/vendor-xlsx-*.js',
+            '**/vendor-recharts-*.js',
+            '**/vendor-image-*.js',
+          ],
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/\.netlify\//],
           cleanupOutdatedCaches: true,
@@ -67,8 +76,18 @@ export default defineConfig(() => {
               handler: 'NetworkOnly',
             },
             {
-              urlPattern: /^https:\/\/(?:firestore|firebasestorage|identitytoolkit|securetoken)\.googleapis\.com\/.*/i,
-              handler: 'NetworkOnly',
+              urlPattern: /\/assets\/vendor-(?:pdf|docx|pptx|jspdf|xlsx|recharts|image)-.*\.js$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'lazy-export-vendors-cache',
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 60,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
             },
             {
               urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,

@@ -1171,11 +1171,25 @@ const startFirestoreSubscription = (
       }
     }
 
-    // Non-blocking HTTPS REST initial hydration so live data appears fast even if Firestore SDK WebChannel/LongPolling stalls
-    void (async () => {
+    let snapshotLive = false;
+    let restPollTimer: ReturnType<typeof setInterval> | null = null;
+    let restPollInFlight = false;
+
+    const stopRestPoll = () => {
+      if (restPollTimer) {
+        clearInterval(restPollTimer);
+        restPollTimer = null;
+      }
+    };
+
+    const runRestCheck = async (isInitial: boolean) => {
+      if (disposed || snapshotLive || restPollInFlight) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (!isInitial && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      restPollInFlight = true;
       try {
         const restManifest = await fetchFirestoreDocRest(APP_DATA_COLLECTION, DB_KEY, 8_000);
-        if (disposed || !restManifest || initialRemoteHydrationCompleted) return;
+        if (disposed || !restManifest) return;
         const restStamp = `${String(restManifest.updatedAt || '')}|${String(restManifest.syncTs || '')}|${String(restManifest.chunkCount || 0)}`;
         if (restStamp && restStamp === lastSeenStamp) {
           initialRemoteHydrationCompleted = true;
@@ -1188,22 +1202,38 @@ const startFirestoreSubscription = (
           markConnectedStatus();
           return;
         }
-        const restFull = await readAppDataFromManifest(restManifest, true);
-        if (disposed || !restFull || initialRemoteHydrationCompleted) return;
-        initialLoadHandled = true;
-        initialRemoteHydrationCompleted = true;
-        lastSeenStamp = restStamp;
-        handleRemoteData(restFull, Number(restManifest.syncTs || 0));
+        if (!isInitial || !initialRemoteHydrationCompleted) {
+          const restFull = await readAppDataFromManifest(restManifest, true);
+          if (disposed || !restFull) return;
+          initialLoadHandled = true;
+          initialRemoteHydrationCompleted = true;
+          lastSeenStamp = restStamp;
+          handleRemoteData(restFull, Number(restManifest.syncTs || 0));
+        }
       } catch {
-        // Ignore; onSnapshot remains active below
+        // Ignore; onSnapshot or next REST poll retries gracefully
+      } finally {
+        restPollInFlight = false;
       }
-    })();
+    };
+
+    const ensureRestFallbackPolling = () => {
+      if (disposed || snapshotLive || restPollTimer) return;
+      restPollTimer = setInterval(() => {
+        void runRestCheck(false);
+      }, 20_000);
+    };
+
+    // Non-blocking HTTPS REST initial hydration so live data appears fast even if Firestore SDK channel stalls
+    void runRestCheck(true);
 
     const mainDocRef = doc(db, APP_DATA_COLLECTION, DB_KEY);
     unsubscribeSnapshot = onSnapshot(
       mainDocRef,
       async (snapshot) => {
         if (disposed) return;
+        snapshotLive = true;
+        stopRestPoll();
         if (!snapshot.exists()) {
           initialRemoteHydrationCompleted = true;
           if (!initialLoadHandled) {
@@ -1260,6 +1290,7 @@ const startFirestoreSubscription = (
         }
       },
       (error) => {
+        snapshotLive = false;
         try {
           handleFirestoreError(error, OperationType.GET, `${APP_DATA_COLLECTION}/${DB_KEY}`);
         } catch (wrappedErr) {
@@ -1267,6 +1298,15 @@ const startFirestoreSubscription = (
           const classified = classifyFirestoreError(wrappedErr);
           if (classified.diagStatus === 'permission_denied') {
             permissionDeniedPaused = true;
+            stopRestPoll();
+          } else if (classified.diagStatus === 'offline') {
+            // Keep app live over HTTPS REST while SDK channel reconnects
+            void runRestCheck(false);
+            ensureRestFallbackPolling();
+            if (initialRemoteHydrationCompleted) {
+              markConnectedStatus();
+              return;
+            }
           }
           currentDiagnostic = {
             status: classified.diagStatus,
@@ -1286,13 +1326,27 @@ const startFirestoreSubscription = (
         }
       }
     );
+
+    const prevCleanup = () => {
+      disposed = true;
+      stopRestPoll();
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+    };
+    activeCleanupInner = prevCleanup;
   };
 
+  let activeCleanupInner: (() => void) | null = null;
   void bootstrapAndSubscribe();
 
   return () => {
     disposed = true;
-    if (unsubscribeSnapshot) {
+    if (activeCleanupInner) {
+      activeCleanupInner();
+      activeCleanupInner = null;
+    } else if (unsubscribeSnapshot) {
       unsubscribeSnapshot();
       unsubscribeSnapshot = null;
     }

@@ -8,6 +8,7 @@ import React, {
   useState
 } from 'react';
 import { Info } from 'lucide-react';
+import { canUseHoverEffects } from '../utils/devicePerformance';
 import { useLanguage } from '../context/LanguageContext';
 
 interface HoverInfoContextValue {
@@ -223,7 +224,7 @@ const HoverTooltipOverlay: React.FC<{ enabled: boolean }> = ({ enabled }) => {
   }, [tooltip, applyPosition]);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !canUseHoverEffects()) {
       if (lastHostRef.current) {
         const orig = lastHostRef.current.getAttribute('data-hover-orig-title');
         if (orig !== null) {

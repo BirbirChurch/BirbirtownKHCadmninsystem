@@ -5,6 +5,7 @@ import { PersonPhotoField, PersonPhotoValue } from './PersonPhotoField';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { ChoirMember, Role } from '../types';
 import { downloadCSV, readCSVFile } from '../utils/csv';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ChoirTabProps {
   groups: string[];
@@ -27,6 +28,7 @@ export const ChoirTab: React.FC<ChoirTabProps> = ({
   onAddGroup,
   currentUserRole
 }) => {
+  const { personName } = useLanguage();
   const [selectedGroup, setSelectedGroup] = useState<string>(groups[0] || 'ሀ መዘምራን');
   const [showMemberModal, setShowMemberModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -119,7 +121,7 @@ export const ChoirTab: React.FC<ChoirTabProps> = ({
   const handleExportCSV = () => {
     let csv = '\uFEFFተ.ቁ,ሙሉ ስም,ዕድሜ,ፆታ,ቡድን,ስልክ ቁጥር\n';
     filteredMembers.forEach((m, idx) => {
-      csv += `${idx + 1},"${m.name}",${m.age},${m.gender},"${m.group}","${m.phone || ''}"\n`;
+      csv += `${idx + 1},"${personName(m.name)}",${m.age},${m.gender},"${m.group}","${m.phone || ''}"\n`;
     });
     downloadCSV(csv, `${selectedGroup}_አባላት_ዝርዝር.csv`);
   };
@@ -307,7 +309,7 @@ export const ChoirTab: React.FC<ChoirTabProps> = ({
                           photoStorageKey={m.photoStorageKey}
                           size="sm"
                         />
-                        <span>{m.name}</span>
+                        <span>{personName(m.name)}</span>
                       </div>
                     </td>
                     <td className="py-2.5 px-3 border-r border-slate-200">{m.age}</td>

@@ -17,9 +17,21 @@
     font-family: 'Noto Sans Ethiopic', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     overflow-x: clip;
     min-height: 100vh;
+    min-height: -webkit-fill-available;
     min-height: 100dvh;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
     padding-bottom: env(safe-area-inset-bottom);
     -webkit-tap-highlight-color: transparent;
+    overflow-wrap: break-word;
+  }
+
+  /* Fallback for older browsers without overflow-x: clip */
+  @supports not (overflow-x: clip) {
+    html,
+    body {
+      overflow-x: hidden;
+    }
   }
 
   button,
@@ -54,6 +66,29 @@
   max-width: 100%;
 }
 
+/* Keep scrollbars subtle and consistent across Chrome, Edge, Firefox & Safari */
+@media (hover: hover) and (pointer: fine) {
+  .overflow-x-auto,
+  .overflow-y-auto {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
+  }
+  .overflow-x-auto::-webkit-scrollbar,
+  .overflow-y-auto::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  .overflow-x-auto::-webkit-scrollbar-thumb,
+  .overflow-y-auto::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.42);
+    border-radius: 999px;
+  }
+  .overflow-x-auto::-webkit-scrollbar-track,
+  .overflow-y-auto::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
 /* Keep main workspace containers within screen bounds on all viewports */
 main,
 main > div {
@@ -63,7 +98,85 @@ main > div {
 
 .fixed.inset-0 > div {
   max-width: calc(100vw - 1rem);
+  max-height: 92vh;
   max-height: 92dvh;
+}
+
+/* Graceful fallback for older browsers without backdrop-filter support */
+@supports not ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) {
+  [class*='backdrop-blur'] {
+    background-color: rgba(15, 23, 42, 0.88) !important;
+  }
+  [class*='bg-white/'][class*='backdrop-blur'] {
+    background-color: rgba(255, 255, 255, 0.96) !important;
+  }
+}
+
+/* Adaptive performance: Low-end devices, slow networks, legacy browsers & reduced motion */
+html[data-perf-tier='low'] [class*='backdrop-blur'] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-perf-tier='low'] [class*='shadow-2xl'],
+html[data-perf-tier='low'] [class*='shadow-xl'] {
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-perf-tier='low'],
+html[data-perf-tier='low'] body {
+  text-rendering: optimizeSpeed !important;
+}
+
+html[data-perf-tier='low'] *,
+html[data-perf-tier='low'] *::before,
+html[data-perf-tier='low'] *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-perf-tier='low'] .overflow-x-auto {
+  contain: layout style;
+}
+
+html[data-perf-tier='balanced'] [class*='backdrop-blur-md'],
+html[data-perf-tier='balanced'] [class*='backdrop-blur-lg'],
+html[data-perf-tier='balanced'] [class*='backdrop-blur-xl'] {
+  -webkit-backdrop-filter: blur(4px) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+/* Respect user/OS reduced motion preference on every browser */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) *,
+  html:not([data-motion='full']) *::before,
+  html:not([data-motion='full']) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Off-screen rendering optimization on modern browsers (never affects printing) */
+@media screen {
+  @supports (content-visibility: auto) {
+    .perf-auto-section {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 480px;
+    }
+  }
 }
 
 /* Prevent Safari auto-zoom on focus across all iPhones & touch iPads */
@@ -75,9 +188,21 @@ main > div {
   }
 
   .fixed.inset-0 > div {
+    max-height: 90vh;
     max-height: 90dvh;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Compact breathing room on very small phones (320px - 420px) */
+@media screen and (max-width: 420px) {
+  .fixed.inset-0 {
+    padding: 0.5rem !important;
+  }
+  .fixed.inset-0 > div {
+    max-width: calc(100vw - 0.75rem);
+    border-radius: 1rem;
   }
 }
 

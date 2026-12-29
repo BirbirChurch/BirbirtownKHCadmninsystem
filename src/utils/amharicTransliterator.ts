@@ -230,9 +230,16 @@ const capitalizeToken = (token: string): string => {
  * - "ካይሮስ ገላትያ ደስታ" -> "Kayros Gelatya Desta"
  * - "ብርሃኑ ተስፋዬ" -> "Birhanu Tesfaye"
  */
+const TRANSLITERATE_CACHE = new Map<string, string>();
+const MAX_TRANSLITERATE_CACHE = 15000;
+
 export const transliterateAmharicToEnglish = (input: string | number | undefined | null): string => {
   if (input === undefined || input === null) return '';
-  const raw = String(input)
+  const key = String(input);
+  const cached = TRANSLITERATE_CACHE.get(key);
+  if (cached !== undefined) return cached;
+
+  const raw = key
     .replace(/፡/g, ' ')
     .replace(/፣/g, ', ')
     .replace(/።/g, '. ')
@@ -240,7 +247,7 @@ export const transliterateAmharicToEnglish = (input: string | number | undefined
   if (!raw) return '';
 
   // Split preserving whitespace tokens while transliterating each sub-token cleanly
-  return raw
+  const result = raw
     .split(/\s+/)
     .map((word) => {
       // Handle slash or hyphenated parts e.g. "አበበ/ከበደ"
@@ -256,6 +263,12 @@ export const transliterateAmharicToEnglish = (input: string | number | undefined
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  if (TRANSLITERATE_CACHE.size >= MAX_TRANSLITERATE_CACHE) {
+    TRANSLITERATE_CACHE.clear();
+  }
+  TRANSLITERATE_CACHE.set(key, result);
+  return result;
 };
 
 /**
@@ -263,12 +276,17 @@ export const transliterateAmharicToEnglish = (input: string | number | undefined
  */
 export const formatNameForScriptMode = (
   name: string | undefined | null,
-  mode: NameScriptMode = 'am'
+  mode: NameScriptMode = 'en'
 ): string => {
   const clean = String(name || '').trim();
   if (!clean) return '-';
   if (mode === 'en') {
     return transliterateAmharicToEnglish(clean) || clean;
   }
+  if (mode === 'both') {
+    const en = transliterateAmharicToEnglish(clean);
+    return en && en !== clean ? `${clean} (${en})` : clean;
+  }
   return clean;
 };
+

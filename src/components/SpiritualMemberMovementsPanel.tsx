@@ -30,6 +30,7 @@ import { DualDateBadge, DualDateInput } from './DualDate';
 import { ExportPhotoButton } from './ExportPhotoButton';
 import { CompactMenuTabBar } from './CompactMenuTabBar';
 import { mapToOfficialChapel, normalizeAmharicSearchText } from '../utils/amharicSearchAndChapel';
+import { transliterateAmharicToEnglish } from '../utils/amharicTransliterator';
 
 interface SpiritualMemberMovementsPanelProps {
   currentYear: string;
@@ -129,7 +130,7 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
   onAddChurchMember,
   initialCategoryFilter = 'all'
 }) => {
-  const { t, chapelLabel } = useLanguage();
+  const { t, chapelLabel, personName } = useLanguage();
   const exportRef = useRef<HTMLElement>(null);
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | SpiritualMovementCategory>(
@@ -201,12 +202,14 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
   );
 
   const memberLookupMatches = useMemo(() => {
+    const raw = memberPickerQuery.trim().toLowerCase();
     const q = normalizeAmharicSearchText(memberPickerQuery);
-    if (!q) return [];
+    if (!q && !raw) return [];
     return churchMembers
       .filter(
         (m) =>
           normalizeAmharicSearchText(m.name).includes(q) ||
+          (raw && transliterateAmharicToEnglish(m.name).toLowerCase().includes(raw)) ||
           normalizeAmharicSearchText(m.memberCode || '').includes(q) ||
           normalizeAmharicSearchText(m.phone || '').includes(q)
       )
@@ -214,12 +217,14 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
   }, [churchMembers, memberPickerQuery]);
 
   const spouseLookupMatches = useMemo(() => {
+    const raw = spousePickerQuery.trim().toLowerCase();
     const q = normalizeAmharicSearchText(spousePickerQuery);
-    if (!q) return [];
+    if (!q && !raw) return [];
     return churchMembers
       .filter(
         (m) =>
           normalizeAmharicSearchText(m.name).includes(q) ||
+          (raw && transliterateAmharicToEnglish(m.name).toLowerCase().includes(raw)) ||
           normalizeAmharicSearchText(m.memberCode || '').includes(q) ||
           normalizeAmharicSearchText(m.phone || '').includes(q)
       )
@@ -521,7 +526,7 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
             : r.letterRefNumber || '-';
         const spouseOrContact =
           r.category === 'newlywed'
-            ? `${r.spouseName || '-'}${r.spousePhone ? ` (${r.spousePhone})` : ''}`
+            ? `${r.spouseName ? personName(r.spouseName) : '-'}${r.spousePhone ? ` (${r.spousePhone})` : ''}`
             : r.category === 'deceased'
             ? r.bereavedFamilyContact || '-'
             : r.familyCount && r.familyCount > 1
@@ -529,7 +534,7 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
             : '-';
         const followUpStatus =
           r.category === 'newlywed'
-            ? `${r.counselingCompleted ? 'የጋብቻ ትምህርት ወስደዋል' : 'ትምህርት ያልተመዘገበ'}${r.officiatingMinister ? ` · መሪ: ${r.officiatingMinister}` : ''}`
+            ? `${r.counselingCompleted ? 'የጋብቻ ትምህርት ወስደዋል' : 'ትምህርት ያልተመዘገበ'}${r.officiatingMinister ? ` · መሪ: ${personName(r.officiatingMinister)}` : ''}`
             : r.category === 'deceased'
             ? r.consolationVisitStatus || '-'
             : r.faithfulnessVerified || '-';
@@ -538,7 +543,7 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
           i + 1,
           r.year || currentYear,
           meta.labelAm,
-          r.personName,
+          personName(r.personName),
           r.gender || '-',
           r.age ?? '-',
           r.phone || '-',
@@ -840,11 +845,11 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
                     </td>
                     <td className="py-2.5 px-3">
                       <div className="font-extrabold text-slate-900">
-                        {rec.personName}
+                        {personName(rec.personName)}
                         {rec.category === 'newlywed' && rec.spouseName && (
                           <span className="text-indigo-800">
                             {' '}
-                            &amp; {rec.spouseName}
+                            &amp; {personName(rec.spouseName)}
                           </span>
                         )}
                       </div>
@@ -1095,7 +1100,7 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
                           onClick={() => applyChurchMemberToPrimary(m)}
                           className="text-left px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-sky-500 hover:bg-sky-50 transition cursor-pointer"
                         >
-                          <div className="font-bold text-slate-900 truncate">{m.name}</div>
+                          <div className="font-bold text-slate-900 truncate">{personName(m.name)}</div>
                           <div className="text-[10px] text-slate-500 truncate">
                             {m.chapel || '-'} · {m.phone || '-'}
                           </div>
@@ -1367,7 +1372,7 @@ export const SpiritualMemberMovementsPanel: React.FC<SpiritualMemberMovementsPan
                               onClick={() => applyChurchMemberToSpouse(m)}
                               className="text-left px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-100/50 transition cursor-pointer"
                             >
-                              <div className="font-bold text-slate-900 truncate">{m.name}</div>
+                              <div className="font-bold text-slate-900 truncate">{personName(m.name)}</div>
                               <div className="text-[10px] text-slate-500 truncate">
                                 {m.chapel || '-'} · {m.phone || '-'}
                               </div>

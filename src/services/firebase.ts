@@ -26,8 +26,11 @@ export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(FIREB
 function createFirestoreInstance(): Firestore {
   try {
     return initializeFirestore(firebaseApp, {
-      // Force HTTPS long-polling so proxied/iframe/restricted networks never stall on WebChannel streaming
+      // Force HTTPS long-polling with shorter timeout so proxies/iframes never stall or drop hanging GETs
       experimentalForceLongPolling: true,
+      experimentalLongPollingOptions: {
+        timeoutSeconds: 12
+      },
       ignoreUndefinedProperties: true
     });
   } catch {
@@ -87,7 +90,19 @@ export function handleFirestoreError(
     operationType,
     path
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const isTransientOffline =
+    code === 'unavailable' ||
+    errInfo.error.includes('the client is offline') ||
+    errInfo.error.includes('Could not reach Cloud Firestore');
+  if (isTransientOffline) {
+    console.warn('Firestore transient connectivity notice: ', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 

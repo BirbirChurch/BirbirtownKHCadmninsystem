@@ -11,6 +11,7 @@ import {
   toAmharicConsonantSkeleton
 } from './amharicSearchAndChapel';
 import { generateUniqueId } from './idGenerator';
+import { NameScriptMode, formatNameForScriptMode } from './amharicTransliterator';
 
 export const REMARK_PAYING = 'እየከፈለ ነው';
 export const REMARK_PLEDGED_ONLY = 'ቃል ብቻ';
@@ -448,15 +449,16 @@ export function exportPartnerRegistryToExcel(params: {
   records: ChapelEvangelismPartnerRecord[];
   blankRows?: number;
   blankMode?: boolean;
+  nameScriptMode?: NameScriptMode;
 }): void {
-  const { year, chapel, records, blankRows = 25, blankMode = false } = params;
+  const { year, chapel, records, blankRows = 25, blankMode = false, nameScriptMode = 'en' } = params;
   const title = buildPartnerFormTitle(year, chapel);
 
   const dataRows: Array<Array<string | number>> = blankMode
     ? Array.from({ length: blankRows }, (_, i) => [i + 1, '', '', chapel || '', '', '', ''])
     : records.map((r, i) => [
         i + 1,
-        r.memberName,
+        formatNameForScriptMode(r.memberName, nameScriptMode),
         r.pledgedAmount !== '' && r.pledgedAmount !== undefined && Number(r.pledgedAmount) > 0
           ? Number(r.pledgedAmount)
           : String(r.pledgedAmount || ''),
@@ -497,8 +499,9 @@ export function exportPartnerRegistryToWord(params: {
   records: ChapelEvangelismPartnerRecord[];
   blankRows?: number;
   blankMode?: boolean;
+  nameScriptMode?: NameScriptMode;
 }): void {
-  const { year, chapel, records, blankRows = 25, blankMode = false } = params;
+  const { year, chapel, records, blankRows = 25, blankMode = false, nameScriptMode = 'en' } = params;
   const title = buildPartnerFormTitle(year, chapel);
 
   const bodyRows = blankMode
@@ -520,7 +523,7 @@ export function exportPartnerRegistryToWord(params: {
           (r, i) => `
       <tr>
         <td style="text-align:center;">${i + 1}</td>
-        <td>${escapeHtml(r.memberName)}</td>
+        <td>${escapeHtml(formatNameForScriptMode(r.memberName, nameScriptMode))}</td>
         <td style="text-align:right;">${escapeHtml(String(r.pledgedAmount ?? ''))}</td>
         <td>${escapeHtml(r.chapel || chapel || '')}</td>
         <td>${escapeHtml(r.phone || '')}</td>
@@ -923,6 +926,7 @@ export function exportNonIncludedOver20ToExcel(params: {
   inclusiveAge?: boolean;
   statusFilter?: OverAgeStatusFilter;
   overrideRowsByChapel?: Record<string, NonIncludedMemberRow[]>;
+  nameScriptMode?: NameScriptMode;
 }): void {
   const {
     year,
@@ -930,7 +934,8 @@ export function exportNonIncludedOver20ToExcel(params: {
     chapel,
     inclusiveAge = false,
     statusFilter = 'excluded',
-    overrideRowsByChapel
+    overrideRowsByChapel,
+    nameScriptMode = 'en'
   } = params;
   const wb = XLSX.utils.book_new();
   const ageLabel = inclusiveAge ? '20 ዓመትና በላይ' : 'ከ20 ዓመት በላይ';
@@ -1039,11 +1044,12 @@ export function exportNonIncludedOver20ToExcel(params: {
       const pledged = m.isIncluded && m.pledgedAmount !== undefined && m.pledgedAmount !== '' ? m.pledgedAmount : '';
       const mType = m.isIncluded ? formatMemberTypeAm(m.memberType) : '';
       const remarks = m.isIncluded ? m.partnerRemarks || '' : '';
+      const formattedName = formatNameForScriptMode(m.memberName, nameScriptMode);
       if (showStatusCol) {
         rows.push([
           i + 1,
           m.memberCode || '',
-          m.memberName,
+          formattedName,
           m.gender,
           m.age,
           m.chapel,
@@ -1057,7 +1063,7 @@ export function exportNonIncludedOver20ToExcel(params: {
         rows.push([
           i + 1,
           m.memberCode || '',
-          m.memberName,
+          formattedName,
           m.gender,
           m.age,
           m.chapel,
@@ -1125,6 +1131,7 @@ export function exportNonIncludedOver20ToWord(params: {
   inclusiveAge?: boolean;
   statusFilter?: OverAgeStatusFilter;
   overrideRowsByChapel?: Record<string, NonIncludedMemberRow[]>;
+  nameScriptMode?: NameScriptMode;
 }): void {
   const {
     year,
@@ -1132,7 +1139,8 @@ export function exportNonIncludedOver20ToWord(params: {
     chapel,
     inclusiveAge = false,
     statusFilter = 'excluded',
-    overrideRowsByChapel
+    overrideRowsByChapel,
+    nameScriptMode = 'en'
   } = params;
   const ageLabel = inclusiveAge ? '20 ዓመትና በላይ' : 'ከ20 ዓመት በላይ';
   const showStatusCol = statusFilter !== 'excluded';
@@ -1222,7 +1230,7 @@ export function exportNonIncludedOver20ToWord(params: {
           <tr style="${incBg}">
             <td style="text-align:center;">${i + 1}</td>
             <td style="font-size:9px;">${escapeHtml(m.memberCode || '')}</td>
-            <td>${escapeHtml(m.memberName)}</td>
+            <td>${escapeHtml(formatNameForScriptMode(m.memberName, nameScriptMode))}</td>
             <td style="text-align:center;">${escapeHtml(m.gender)}</td>
             <td style="text-align:center;">${m.age}</td>
             <td>${escapeHtml(m.phone || '')}</td>

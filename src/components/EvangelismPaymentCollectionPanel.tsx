@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getAdaptivePageSize } from '../utils/devicePerformance';
 import {
   BellRing,
   CheckCircle2,
@@ -667,7 +668,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
   onSaveEvangMembers,
   onUpdateChurchMember
 }) => {
-  const { t, chapelLabel } = useLanguage();
+  const { t, chapelLabel, personName } = useLanguage();
   const [showOverdueModal, setShowOverdueModal] = useState<boolean>(false);
   const tableExportRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -704,7 +705,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'empty' | 'pending'>('all');
   const [blankMode, setBlankMode] = useState<PaymentExportBlankMode>('none');
   const [blankRowDrafts, setBlankRowDrafts] = useState<Record<number, BlankRowDraft>>({});
-  const [pageSize, setPageSize] = useState<number | 'all'>(50);
+  const [pageSize, setPageSize] = useState<number | 'all'>(() => getAdaptivePageSize(50, 20, 35));
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
@@ -2446,7 +2447,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-extrabold text-slate-900 break-words leading-snug">
-                            {row.memberName}
+                            {personName(row.memberName)}
                           </div>
                           <div className="text-[10px] text-slate-500 break-words leading-snug">
                             {row.gender === 'ሴ' ? 'ሴት' : 'ወንድ'}
@@ -2571,7 +2572,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
                             </td>
                             <td className="py-2 px-3 sticky left-0 bg-white z-10 border-r border-slate-100">
                               <div className="font-extrabold text-slate-900 break-words leading-snug max-w-[185px]">
-                                {row.memberName}
+                                {personName(row.memberName)}
                               </div>
                               {row.memberCode && (
                                 <div className="text-[10px] text-slate-400 font-mono">
@@ -2724,6 +2725,8 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
                   }}
                   className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs font-bold text-slate-700"
                 >
+                  <option value="20">{t('በገጽ 20', '20 / page')}</option>
+                  <option value="35">{t('በገጽ 35', '35 / page')}</option>
                   <option value="50">{t('በገጽ 50', '50 / page')}</option>
                   <option value="100">{t('በገጽ 100', '100 / page')}</option>
                   <option value="200">{t('በገጽ 200', '200 / page')}</option>

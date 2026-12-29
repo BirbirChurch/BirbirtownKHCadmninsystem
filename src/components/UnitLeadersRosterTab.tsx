@@ -50,7 +50,7 @@ export const UnitLeadersRosterTab: React.FC<UnitLeadersRosterTabProps> = ({
   structureNote,
   onSaveLeaders
 }) => {
-  const { t } = useLanguage();
+  const { t, personName } = useLanguage();
   const leadersExportRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'ንቁ' | 'በእረፍት'>('all');
@@ -850,7 +850,7 @@ export const UnitLeadersRosterTab: React.FC<UnitLeadersRosterTabProps> = ({
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-900 break-words leading-snug">{m.name}</div>
+                        <div className="font-bold text-slate-900 break-words leading-snug">{personName(m.name)}</div>
                         <div className="text-[11px] text-slate-500">
                           {m.gender || 'ወ'} · {m.chapel || '—'} · {m.phone || '—'}
                         </div>

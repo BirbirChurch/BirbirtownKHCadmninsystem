@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useDeferredValue } from 'react';
+import { getAdaptivePageSize } from '../utils/devicePerformance';
 import {
   Database,
   Upload,
@@ -181,7 +182,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   onChangeNameScriptMode,
   onOpenTransliterator
 }) => {
-  const [localScriptMode, setLocalScriptMode] = useState<NameScriptMode>('am');
+  const [localScriptMode, setLocalScriptMode] = useState<NameScriptMode>('en');
   const ageStatsCardRef = useRef<HTMLDivElement | null>(null);
   const chapelSummaryCardRef = useRef<HTMLDivElement | null>(null);
   const evangChapelCardRef = useRef<HTMLDivElement | null>(null);
@@ -205,6 +206,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   }, [churchMembers, officialLoggedInChapel]);
 
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [selectedChapelFilter, setSelectedChapelFilter] = useState<string>(officialLoggedInChapel || 'all');
   const [selectedChapels, setSelectedChapels] = useState<string[]>(
     officialLoggedInChapel ? [officialLoggedInChapel] : []
@@ -243,9 +245,9 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   const [importReloadMode, setImportReloadMode] = useState<'replace' | 'refresh_merge'>('replace');
   const [replaceChildrenOnReload, setReplaceChildrenOnReload] = useState<boolean>(false);
 
-  // Pagination for high capacity (5,300+ members)
+  // Pagination for high capacity (5,300+ members) — lighter initial page size on low-end devices
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(50);
+  const [pageSize, setPageSize] = useState<number>(() => getAdaptivePageSize(50, 20, 35));
 
   // Add / Edit Modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -580,7 +582,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   const filteredMembers = useMemo(() => {
     return churchMembersWithStatus.filter((m) => {
       // Search term (Amharic homophones, multi-word names, phones, chapels, service roles, courses, cross-sector records)
-      if (searchTerm.trim()) {
+      if (deferredSearchTerm.trim()) {
         const sectorSearchText = (m.profile.linkedSectorRecords || [])
           .map((r) =>
             [
@@ -596,7 +598,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
           )
           .join(' ');
         const matchedSearch = matchesAmharicSearch(
-          searchTerm,
+          deferredSearchTerm,
           m.memberCode,
           m.familyCode,
           m.name,
@@ -730,7 +732,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
     });
   }, [
     churchMembersWithStatus,
-    searchTerm,
+    deferredSearchTerm,
     selectedChapels,
     selectedChapelFilter,
     selectedAgeCohort,
@@ -3477,6 +3479,8 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                   onChange={(e) => setPageSize(Number(e.target.value))}
                   className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-bold focus:ring-2 focus:ring-blue-600"
                 >
+                  <option value={20}>20 አባላት በገጽ</option>
+                  <option value={35}>35 አባላት በገጽ</option>
                   <option value={50}>50 አባላት በገጽ</option>
                   <option value={100}>100 አባላት በገጽ</option>
                   <option value={250}>250 አባላት በገጽ</option>

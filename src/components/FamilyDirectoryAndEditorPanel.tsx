@@ -144,7 +144,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
   onResolveDuplicateMembers,
   onBackToOverview
 }) => {
-  const { t, chapelLabel } = useLanguage();
+  const { t, chapelLabel, personName } = useLanguage();
   const directoryCardRef = useRef<HTMLElement | null>(null);
   const enteredFamilyRef = useRef<HTMLDivElement | null>(null);
   const currentYearNum = parseInt(currentYear, 10) || 2019;
@@ -950,7 +950,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
         idx + 1,
         f.familyCode,
         f.shortCode || '-',
-        f.headName,
+        personName(f.headName),
         f.chapel,
         f.members.length,
         f.maleCount,
@@ -958,7 +958,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
         f.linkedChildren.length,
         f.phone || '-',
         f.residence || '-',
-        f.members.map((m) => `${m.name}${m.relationToHead ? ` (${m.relationToHead})` : ''}`).join('፣ ')
+        f.members.map((m) => `${personName(m.name)}${m.relationToHead ? ` (${m.relationToHead})` : ''}`).join('፣ ')
       ])
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(famRows), 'ቤተሰቦች_እና_አባወራ');
@@ -970,9 +970,9 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
       ...filteredFamilies.flatMap((f) =>
         f.members.map((m) => [
           f.familyCode,
-          f.headName,
+          personName(f.headName),
           m.memberCode || '-',
-          m.name,
+          personName(m.name),
           m.relationToHead || (m.id === f.headOfHousehold.id ? 'አባወራ' : '-'),
           m.gender || '-',
           m.age ?? '-',
@@ -1164,7 +1164,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                     {fam.familyCode}
                   </div>
                   <div className="text-xs font-bold text-white truncate">
-                    {t('አባወራ፦', 'Head:')} {fam.headName}
+                    {t('አባወራ፦', 'Head:')} {personName(fam.headName)}
                   </div>
                   <div className="text-[11px] text-slate-200 truncate">
                     {chapelLabel(fam.chapel)} · {fam.members.length} {t('አባላት', 'members')}
@@ -1281,7 +1281,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                 <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
                   <Crown className="w-5 h-5 text-amber-500 shrink-0" />
                   <span>
-                    {t('የቤተሰብ አባወራ፦', 'Head of Household:')} {selectedFamily.headName}
+                    {t('የቤተሰብ አባወራ፦', 'Head of Household:')} {personName(selectedFamily.headName)}
                   </span>
                 </h3>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 font-semibold">
@@ -1397,7 +1397,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                             />
                             <div>
                               <div className="font-extrabold text-slate-900 flex flex-wrap items-center gap-1.5">
-                                <span>{m.name}</span>
+                                <span>{personName(m.name)}</span>
                                 {isHead && (
                                   <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-extrabold">
                                     {t('አባወራ', 'Head')}
@@ -1607,7 +1607,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                         </td>
                         <td className="py-2 px-3 text-slate-700">{child.educationLevel || '—'}</td>
                         <td className="py-2 px-3 text-slate-700">
-                          <div>{child.parentName || selectedFamily.headName}</div>
+                          <div>{personName(child.parentName || selectedFamily.headName)}</div>
                           {child.phone && <div className="text-[11px] font-mono text-slate-500">{child.phone}</div>}
                         </td>
                         <td className="py-2 px-3 text-right whitespace-nowrap print:hidden">
@@ -1888,7 +1888,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                           />
                           <div>
                             <div className="font-extrabold text-slate-900 flex flex-wrap items-center gap-1.5">
-                              <span>{fam.headName}</span>
+                              <span>{personName(fam.headName)}</span>
                               {headConflictReport.conflictedFamilyKeys.has(fam.familyKey) && (
                                 <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-extrabold">
                                   {t('⚠️ የአባወራ ግጭት', '⚠️ Conflict')}
@@ -2115,7 +2115,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                         .slice(0, 400)
                         .map((f) => (
                           <option key={`move_${f.familyKey}`} value={f.familyKey}>
-                            {f.headName} ({f.familyCode})
+                            {personName(f.headName)} ({f.familyCode})
                           </option>
                         ))}
                     </select>
@@ -2498,7 +2498,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                 >
                   {selectedFamily.members.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} ({m.memberCode || '—'})
+                      {personName(m.name)} ({m.memberCode || '—'})
                     </option>
                   ))}
                 </select>

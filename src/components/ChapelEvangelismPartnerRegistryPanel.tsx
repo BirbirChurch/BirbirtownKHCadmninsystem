@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getAdaptivePageSize } from '../utils/devicePerformance';
 import {
   CheckCircle2,
   Download,
@@ -86,6 +87,7 @@ const NameAutocompleteInput: React.FC<NameAutocompleteInputProps> = memo(
     onSelectMember
   }) => {
     const inputRef = useRef<HTMLInputElement>(null);
+    const { personName } = useLanguage();
     const [open, setOpen] = useState(false);
     const [hiIdx, setHiIdx] = useState(0);
     const [dropdownRect, setDropdownRect] = useState<{
@@ -236,7 +238,7 @@ const NameAutocompleteInput: React.FC<NameAutocompleteInputProps> = memo(
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="font-extrabold truncate">{m.name}</div>
+                    <div className="font-extrabold truncate">{personName(m.name)}</div>
                     <div className="text-[10px] text-slate-500 truncate">
                       {m.chapel ? mapToOfficialChapel(m.chapel) : '—'}
                       {m.phone ? ` · ${m.phone}` : ''}
@@ -283,7 +285,9 @@ const SavedPartnerRow: React.FC<SavedPartnerRowProps> = memo(
     onRequestDelete,
     onConfirmDelete
   }) => {
+    const { personName, nameScriptMode } = useLanguage();
     const [nameDraft, setNameDraft] = useState(record.memberName);
+    const [editingName, setEditingName] = useState(false);
     const [pledgeDraft, setPledgeDraft] = useState(String(record.pledgedAmount ?? ''));
     const [phoneDraft, setPhoneDraft] = useState(record.phone || '');
     const [remarksDraft, setRemarksDraft] = useState(record.remarks || '');
@@ -320,20 +324,35 @@ const SavedPartnerRow: React.FC<SavedPartnerRowProps> = memo(
         </td>
         <td className="border border-slate-300 p-0 min-w-[190px]">
           <div className="flex items-center">
-            <NameAutocompleteInput
-              value={nameDraft}
-              indexedMembers={indexedMembers}
-              preferredChapel={lockedChapel || record.chapel || null}
-              placeholder="ስም ይጻፉ..."
-              onChangeText={setNameDraft}
-              onCommitText={(val) => {
-                if (val.trim() !== record.memberName) {
-                  commitField({ memberName: val.trim() });
-                }
-              }}
-              onSelectMember={handlePickMember}
-              className="w-full px-2 py-1.5 text-xs font-bold text-slate-900 bg-transparent focus:bg-blue-50/60 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-blue-600"
-            />
+            {editingName || nameScriptMode === 'am' ? (
+              <NameAutocompleteInput
+                value={nameDraft}
+                indexedMembers={indexedMembers}
+                preferredChapel={lockedChapel || record.chapel || null}
+                placeholder="ስም ይጻፉ..."
+                onChangeText={setNameDraft}
+                onCommitText={(val) => {
+                  setEditingName(false);
+                  if (val.trim() !== record.memberName) {
+                    commitField({ memberName: val.trim() });
+                  }
+                }}
+                onSelectMember={(m) => {
+                  setEditingName(false);
+                  handlePickMember(m);
+                }}
+                className="w-full px-2 py-1.5 text-xs font-bold text-slate-900 bg-transparent focus:bg-blue-50/60 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-blue-600"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingName(true)}
+                className="w-full text-left px-2 py-1.5 text-xs font-bold text-slate-900 hover:bg-blue-50/50 truncate cursor-text"
+                title={record.memberName}
+              >
+                {personName(record.memberName) || '—'}
+              </button>
+            )}
             {record.linkedMemberId !== undefined && (
               <span
                 className="pr-1.5 text-emerald-700 shrink-0 print:hidden"
@@ -639,7 +658,7 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
   records,
   onSaveRecords
 }) => {
-  const { t, chapelLabel } = useLanguage();
+  const { t, chapelLabel, nameScriptMode } = useLanguage();
   const exportRef = useRef<HTMLDivElement>(null);
   const dismissedKeysRef = useRef<Set<string>>(new Set());
 
@@ -650,7 +669,7 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
   const [extraBlankRows, setExtraBlankRows] = useState<number>(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [pageSize, setPageSize] = useState<number | 'all'>(100);
+  const [pageSize, setPageSize] = useState<number | 'all'>(() => getAdaptivePageSize(100, 30, 50));
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [viewMode, setViewMode] = useState<'included' | 'non_included_over20'>('included');
   const [over20Filter, setOver20Filter] = useState<OverAgeStatusFilter>('all');
@@ -1052,7 +1071,8 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
                 exportPartnerRegistryToExcel({
                   year: currentYear,
                   chapel: lockedChapel,
-                  records: filteredRecords
+                  records: filteredRecords,
+                  nameScriptMode
                 })
               }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
@@ -1082,7 +1102,8 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
                 exportPartnerRegistryToWord({
                   year: currentYear,
                   chapel: lockedChapel,
-                  records: filteredRecords
+                  records: filteredRecords,
+                  nameScriptMode
                 })
               }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-800 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
@@ -1265,13 +1286,15 @@ export const ChapelEvangelismPartnerRegistryPanel: React.FC<
         <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <div className="flex flex-wrap items-center gap-2">
             <span>{buildPartnerFormTitle(currentYear, null)}</span>
-            {filteredRecords.length > 100 && (
+            {filteredRecords.length > 30 && (
               <div className="inline-flex items-center gap-1.5 print:hidden ml-2">
                 <select
                   value={String(pageSize)}
                   onChange={(e) => setPageSize(e.target.value === 'all' ? 'all' : Number(e.target.value))}
                   className="px-2 py-0.5 border border-slate-200 rounded bg-white text-slate-700 font-bold"
                 >
+                  <option value="30">30 / ገጽ</option>
+                  <option value="50">50 / ገጽ</option>
                   <option value="100">100 / ገጽ</option>
                   <option value="200">200 / ገጽ</option>
                   <option value="all">{t('ሁሉንም አሳይ', 'Show All')}</option>

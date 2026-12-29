@@ -221,12 +221,12 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Tier 2: Single-Row Utility, Clock & Menu Controls */}
+      {/* Tier 2: Responsive Utility, Clock & Menu Controls (wraps cleanly on phones & tablets without crowding) */}
       <div className="bg-slate-950/55 border-t border-white/10">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
             {currentUserRole && (
-              <div className="flex md:hidden items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-900/65 border border-blue-700/60 text-slate-100 text-[11px] font-bold whitespace-nowrap max-w-[190px]">
+              <div className="flex md:hidden items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-900/65 border border-blue-700/60 text-slate-100 text-[11px] font-bold whitespace-nowrap max-w-[180px] sm:max-w-[220px]">
                 <User className="w-3 h-3 text-cyan-400 shrink-0" />
                 <span className="truncate">{getRoleLabel()}</span>
               </div>
@@ -234,7 +234,7 @@ export const Header: React.FC<HeaderProps> = ({
             <DualLiveClock variant="header" className="shrink-0" />
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap xl:flex-nowrap justify-start sm:justify-end min-w-0 max-w-full">
             {/* Language Switcher */}
             <div
               className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-xl p-0.5 shrink-0"
@@ -366,7 +366,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
 
                 {notifOpen && (
-                  <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[118px] sm:top-full sm:mt-2 z-50 sm:w-[400px] bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+                  <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[110px] sm:top-full sm:mt-2 z-50 sm:w-[min(92vw,400px)] max-h-[75dvh] flex flex-col bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
                     <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <Bell className="w-4 h-4 text-amber-400 shrink-0" />
@@ -518,7 +518,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
 
                 {moreMenuOpen && (
-                  <div className="absolute right-0 top-full mt-2 z-50 w-60 bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-xl p-1.5 space-y-1">
+                  <div className="absolute right-0 top-full mt-2 z-50 w-[min(90vw,240px)] max-h-[65dvh] overflow-y-auto bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-xl p-1.5 space-y-1">
                     <button
                       type="button"
                       onClick={() => {
